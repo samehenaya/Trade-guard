@@ -59,7 +59,12 @@ class ScreenWatcherService : AccessibilityService() {
         super.onServiceConnected()
         Notifier.ensureChannel(this)
         overlay = GlassOverlay(this)
-        Prefs(this).let { p -> p.hourLog = HourLog.sanitize(p.hourLog, p.hourTpPct, p.hourSlPct) }
+        Prefs(this).let { p ->
+            p.hourLog = HourLog.sanitize(p.hourLog, p.hourTpPct, p.hourSlPct)
+            // A misread start balance (below $1) also undoes the lock it caused.
+            val hs = p.hourState
+            if (!hs.baseline.isNaN() && hs.baseline < 1.0) p.hourState = hs.copy(baseline = Double.NaN, lockUntil = 0L, reason = "")
+        }
         ensureTicking()
         scheduleHour()
         handler.postDelayed(updateRunnable, 60_000L)
