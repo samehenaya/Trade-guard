@@ -48,8 +48,9 @@ class MainActivity : Activity() {
 
     private enum class Screen(private val ar: String, private val en: String, val icon: Int) {
         HOME("الرئيسية", "Home", R.drawable.ic_home),
+        TRADES("الصفقات", "Trades", R.drawable.ic_list),
         STATS("الإحصائيات", "Statistics", R.drawable.ic_stats),
-        SETTINGS("حدود وصلاحيات", "Limits & setup", R.drawable.ic_tune);
+        SETTINGS("الضبط", "Setup", R.drawable.ic_tune);
         val title get() = L.t(ar, en)
     }
 
@@ -57,15 +58,13 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var screen = Screen.HOME
 
-    private lateinit var drawer: LinearLayout
-    private lateinit var scrim: View
+    private lateinit var trades: TradesScreen
     private lateinit var scroll: ScrollView
     private lateinit var barTitle: TextView
     private lateinit var chipDot: View
     private lateinit var chipText: TextView
-    private val menuItems = HashMap<Screen, TextView>()
+    private val tabs = HashMap<Screen, TextView>()
     private val pages = HashMap<Screen, View>()
-    private var drawerOpen = false
 
     private lateinit var alertCard: LinearLayout
     private lateinit var alertText: TextView
@@ -140,23 +139,17 @@ class MainActivity : Activity() {
         val pageHolder = FrameLayout(c)
         scroll.addView(pageHolder)
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        content.addView(View(c).apply { setBackgroundColor(Ui.STROKE) }, LinearLayout.LayoutParams(-1, dp(c, 1)))
+        content.addView(bottomBar())
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
 
         pages[Screen.HOME] = homePage()
         stats = StatsScreen(c)
         pages[Screen.STATS] = page().apply { addView(stats.view) }
+        trades = TradesScreen(c)
+        pages[Screen.TRADES] = page().apply { addView(trades.view) }
         pages[Screen.SETTINGS] = settingsPage()
         for (p in pages.values) pageHolder.addView(p, FrameLayout.LayoutParams(-1, -2))
-
-        scrim = View(c).apply {
-            setBackgroundColor(Color.argb(140, 0, 0, 0))
-            visibility = View.GONE
-            setOnClickListener { setDrawer(false) }
-        }
-        root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
-        drawer = drawerView()
-        root.addView(drawer, FrameLayout.LayoutParams(dp(c, 280), -1, Gravity.START))
-        drawer.visibility = View.INVISIBLE
 
         setContentView(root)
         show(Screen.HOME)
@@ -168,7 +161,9 @@ class MainActivity : Activity() {
         val c = this@MainActivity
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(c, 8), dp(c, 8), dp(c, 16), dp(c, 8))
-        addView(Ui.iconButton(c, R.drawable.ic_menu, Ui.TEXT) { setDrawer(!drawerOpen) })
+        addView(android.widget.ImageView(c).apply {
+            setImageResource(R.drawable.ic_launcher)
+        }, LinearLayout.LayoutParams(dp(c, 34), dp(c, 34)).apply { marginStart = dp(c, 8); marginEnd = dp(c, 10) })
         barTitle = Ui.text(c, "", 20f, bold = true)
         addView(barTitle, LinearLayout.LayoutParams(0, -2, 1f))
         val chip = row().apply {
@@ -225,53 +220,22 @@ class MainActivity : Activity() {
         popup.showAsDropDown(anchor, 0, dp(c, 4), Gravity.END)
     }
 
-    private fun drawerView(): LinearLayout {
-        val c = this
-        val d = LinearLayout(c).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Ui.PANEL)
-            isClickable = true
-            elevation = dp(c, 12).toFloat()
-            setPadding(dp(c, 16), dp(c, 24), dp(c, 16), dp(c, 16))
-        }
-        // Brand. The logo is res/drawable/ic_launcher: swap that file to change it everywhere.
-        val brand = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(c, 20)) }
-        brand.addView(ImageView(c).apply { setImageResource(R.drawable.ic_launcher) }, LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)))
-        val names = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(c, 12), 0, dp(c, 12), 0) }
-        names.addView(Ui.text(c, L.t("حارس التداول", "Trade Guard"), 18f, bold = true))
-        names.addView(Ui.text(c, L.t("أداة انضباط، مش تداول آلي", "A discipline tool, not auto-trading"), 12f, Ui.MUTED))
-        brand.addView(names)
-        d.addView(brand)
-        d.addView(View(c).apply { setBackgroundColor(Ui.STROKE) }, LinearLayout.LayoutParams(-1, dp(c, 1)))
-
+    /** Bottom tabs: Home, Trades, Statistics, Setup. */
+    private fun bottomBar() = row().apply {
+        val c = this@MainActivity
+        setBackgroundColor(Ui.PANEL)
+        setPadding(0, dp(c, 6), 0, dp(c, 6))
         for (s in Screen.values()) {
-            val item = Ui.text(c, s.title, 16f).apply {
-                setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 14))
+            val t = Ui.text(c, s.title, 12f, Ui.MUTED).apply {
+                gravity = Gravity.CENTER
+                compoundDrawablePadding = dp(c, 3)
+                setPadding(0, dp(c, 4), 0, dp(c, 4))
+                background = Ui.ripple(c, Ui.rounded(c, Ui.PANEL, 10))
                 isClickable = true
-                setOnClickListener { show(s); setDrawer(false) }
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, 6) }
+                setOnClickListener { show(s) }
             }
-            menuItems[s] = item
-            d.addView(item)
-        }
-        d.addView(View(c), LinearLayout.LayoutParams(-1, 0, 1f))
-        d.addView(Ui.text(c, L.t("النسخة ${versionName()}", "Version ${versionName()}"), 12f, Ui.MUTED))
-        return d
-    }
-
-    private fun setDrawer(open: Boolean) {
-        drawerOpen = open
-        val w = dp(this, 280).toFloat() * (if (L.ar) 1 else -1)
-        if (open) {
-            drawer.translationX = w
-            drawer.visibility = View.VISIBLE
-            scrim.visibility = View.VISIBLE
-            scrim.alpha = 0f
-            scrim.animate().alpha(1f).setDuration(180).start()
-            drawer.animate().translationX(0f).setDuration(200).start()
-        } else {
-            scrim.animate().alpha(0f).setDuration(180).withEndAction { scrim.visibility = View.GONE }.start()
-            drawer.animate().translationX(w).setDuration(200).withEndAction { drawer.visibility = View.INVISIBLE }.start()
+            tabs[s] = t
+            addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         }
     }
 
@@ -279,11 +243,10 @@ class MainActivity : Activity() {
         screen = s
         for ((k, v) in pages) v.visibility = if (k == s) View.VISIBLE else View.GONE
         barTitle.text = if (s == Screen.HOME) L.t("حارس التداول", "Trade Guard") else s.title
-        for ((k, v) in menuItems) {
+        for ((k, v) in tabs) {
             val on = k == s
-            v.setTextColor(if (on) Ui.GREEN else Ui.TEXT)
-            v.startIcon(k.icon, if (on) Ui.GREEN else Ui.MUTED, 22, 16)
-            v.background = Ui.ripple(this, Ui.rounded(this, if (on) Ui.FIELD else Ui.PANEL, 10))
+            v.setTextColor(if (on) Ui.GREEN else Ui.MUTED)
+            v.setCompoundDrawablesRelative(null, Ui.icon(this, k.icon, if (on) Ui.GREEN else Ui.MUTED, 24), null, null)
         }
         scroll.scrollTo(0, 0)
         refresh()
@@ -292,7 +255,6 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
-            drawerOpen -> setDrawer(false)
             screen != Screen.HOME -> show(Screen.HOME)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }
@@ -621,6 +583,7 @@ class MainActivity : Activity() {
         when (screen) {
             Screen.HOME -> refreshHome(on, now, zone)
             Screen.STATS -> stats.refresh()
+            Screen.TRADES -> trades.refresh()
             Screen.SETTINGS -> refreshSettings(on)
         }
     }

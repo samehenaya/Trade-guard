@@ -37,6 +37,11 @@ class ScreenWatcherService : AccessibilityService() {
 
     private var lastScanAt = 0L
     private var pendingValue: Double? = null
+    private var jumpValue: Double? = null
+    private var jumpSince = 0L
+    private var lastPair = ""
+    private var lastPayout = 0
+    private var lastStake = Double.NaN
     private val probed = HashSet<String>()
 
     private val handler = Handler(Looper.getMainLooper())
@@ -54,6 +59,7 @@ class ScreenWatcherService : AccessibilityService() {
         super.onServiceConnected()
         Notifier.ensureChannel(this)
         overlay = GlassOverlay(this)
+        Prefs(this).let { p -> p.hourLog = HourLog.sanitize(p.hourLog, p.hourTpPct, p.hourSlPct) }
         ensureTicking()
         scheduleHour()
         handler.postDelayed(updateRunnable, 60_000L)
@@ -183,6 +189,11 @@ class ScreenWatcherService : AccessibilityService() {
 
         if (box != null) buttons = Rect(box.left, box.top, box.right, box.bottom)
         if (box != null) prefs.buttonsSeenAt = System.currentTimeMillis()
+        TradeScreen.findPair(scan.texts)?.let { pi ->
+            lastPair = pi.text.trim()
+            TradeScreen.findPayout(scan.texts, pi)?.let { lastPayout = it }
+        }
+        TradeScreen.findStake(scan.texts, screenHeight)?.let { lastStake = it }
         timer?.let {
             if (it != prefs.lastTimerSeconds) prefs.lastTimerSeconds = it
             // Keep the manual field in step with Quotex, so it is right if reading stops later.
@@ -208,7 +219,17 @@ class ScreenWatcherService : AccessibilityService() {
             pendingValue = picked.value
             return
         }
-        onStableBalance(prefs, picked.value)
+        // Sanity gate: a tiny value or a big jump (> jumpResetFraction) is only believed if it stays
+        // for 20 s (real account switch). One bad reading (e.g. $0.06) can no longer reset the hour.
+        val v = picked.value
+        if (v < 1.0) return
+        val last = prefs.lastBalance
+        if (!last.isNaN() && last > 0 && kotlin.math.abs(v - last) / last > prefs.jumpResetFraction) {
+            if (jumpValue != v) { jumpValue = v; jumpSince = now; return }
+            if (now - jumpSince < 20_000L) return
+        }
+        jumpValue = null
+        onStableBalance(prefs, v)
     }
 
     private fun rememberRecent(prefs: Prefs, pkg: String, event: AccessibilityEvent) {
@@ -245,10 +266,13 @@ class ScreenWatcherService : AccessibilityService() {
             val b = buttons
             hit = b != null && !r.isEmpty && Rect.intersects(r, b) && r.height() < b.height() * 2
         }
-        if (hit) startPressLock(prefs)
+        if (hit) {
+            val dir = texts.firstNotNullOfOrNull { TradeScreen.direction(it) } ?: "?"
+            startPressLock(prefs, dir, prefs.lastBalance)
+        }
     }
 
-    private fun startPressLock(prefs: Prefs) {
+    private fun startPressLock(prefs: Prefs, dir: String, before: Double, droppedBy: Double = Double.NaN) {
         val now = SystemClock.elapsedRealtime()
         if (now < pressUntil) return
         val sec = prefs.tradeSeconds
@@ -260,6 +284,14 @@ class ScreenWatcherService : AccessibilityService() {
         val hs = HourGuard.hourStart(System.currentTimeMillis(), zone)
         val base = prefs.hourState.let { if (it.hourStart == hs && !it.baseline.isNaN()) it.baseline else prefs.lastBalance }
         prefs.hourLog = HourLog.addTrade(prefs.hourLog, hs, zone, base)
+        val stake = if (!lastStake.isNaN()) lastStake else droppedBy
+        prefs.tradeLog = com.tradeguard.app.guard.TradeLog.open(
+            prefs.tradeLog,
+            com.tradeguard.app.guard.TradeLog.Trade(
+                System.currentTimeMillis(), lastPair.ifEmpty { "?" }, lastPayout, sec, dir,
+                if (stake.isNaN()) 0.0 else stake, before, 0.0, "open",
+            ),
+        )
         ensureTicking()
     }
 
@@ -269,7 +301,7 @@ class ScreenWatcherService : AccessibilityService() {
         if (!previous.isNaN() && balance < previous - 0.009 &&
             (previous - balance) / previous <= prefs.jumpResetFraction &&
             SystemClock.elapsedRealtime() - lastPressAt > 3000
-        ) startPressLock(prefs)
+        ) startPressLock(prefs, "?", previous, previous - balance)
 
         var state = prefs.hourState
         if (!previous.isNaN() && previous > 0 && kotlin.math.abs(balance - previous) / previous > prefs.jumpResetFraction) {
@@ -279,6 +311,9 @@ class ScreenWatcherService : AccessibilityService() {
 
         val now = System.currentTimeMillis()
         val settled = now >= prefs.lastTradeAt + prefs.lastTradeLenSec * 1000L + SETTLE_GRACE_MS
+        if (settled && com.tradeguard.app.guard.TradeLog.hasOpen(prefs.tradeLog)) {
+            prefs.tradeLog = com.tradeguard.app.guard.TradeLog.settle(prefs.tradeLog, balance)
+        }
         val zone = ZoneId.systemDefault()
         val (next, ev) = HourGuard.evaluate(state, balance, now, zone, prefs.hourTpPct, prefs.hourSlPct, settled)
         if (next != prefs.hourState) prefs.hourState = next

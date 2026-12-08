@@ -50,7 +50,8 @@ object HourLog {
         val i = list.indexOfFirst { it.day == day && it.hour == hour }
         if (i >= 0) {
             val old = list[i]
-            list[i] = old.copy(end = end, reason = reason.ifEmpty { old.reason })
+            // The hour's baseline is the truth (it can be corrected after a bad reading).
+            list[i] = old.copy(start = start, end = end, reason = reason.ifEmpty { old.reason })
         } else {
             list.add(Entry(day, hour, start, end, reason))
         }
@@ -67,6 +68,28 @@ object HourLog {
         else if (!balance.isNaN()) list.add(Entry(day, hour, balance, balance, "", 1))
         else return text
         return format(list.sortedWith(compareBy({ it.day }, { it.hour })))
+    }
+
+    /**
+     * Repairs hours whose start was a misread (e.g. $0.06 instead of $173): a change over
+     * [maxPct] percent is impossible in one hour. Start becomes the previous hour's end
+     * (or its own end), and a lock that only came from the bad number is removed.
+     */
+    fun sanitize(text: String, tpPct: Double, slPct: Double, maxPct: Double = 300.0): String {
+        val list = parse(text).sortedWith(compareBy({ it.day }, { it.hour })).toMutableList()
+        var changed = false
+        for (i in list.indices) {
+            val e = list[i]
+            if (e.start > 0 && kotlin.math.abs(e.pct) <= maxPct) continue
+            val prev = list.getOrNull(i - 1)?.takeIf { it.day == e.day }
+            val start = prev?.end ?: e.end
+            var fixed = e.copy(start = start)
+            if (fixed.reason == "tp" && fixed.pct < tpPct) fixed = fixed.copy(reason = "")
+            if (fixed.reason == "sl" && fixed.pct > -slPct) fixed = fixed.copy(reason = "")
+            list[i] = fixed
+            changed = true
+        }
+        return if (changed) format(list) else text
     }
 
     fun days(text: String): List<Day> =

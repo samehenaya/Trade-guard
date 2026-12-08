@@ -85,7 +85,7 @@ object Ui {
     fun ripple(c: Context, base: Drawable) =
         RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), base, null)
 
-    fun text(c: Context, s: String, sizeSp: Float, color: Int = TEXT, bold: Boolean = false) = TextView(c).apply {
+    fun text(c: Context, s: String, sizeSp: Float, color: Int = TEXT, bold: Boolean = false) = AText(c).apply {
         text = s
         textSize = sizeSp
         setTextColor(color)
@@ -106,7 +106,7 @@ object Ui {
     }
 
     /** Big filled action button (green = go, red = stop, blue = neutral). */
-    fun action(c: Context, label: String, color: Int, onClick: () -> Unit) = TextView(c).apply {
+    fun action(c: Context, label: String, color: Int, onClick: () -> Unit) = AText(c).apply {
         text = label
         textSize = 17f
         typeface = Typeface.DEFAULT_BOLD
@@ -120,7 +120,7 @@ object Ui {
     }
 
     /** Low-key outlined button. */
-    fun outline(c: Context, label: String, color: Int = TEXT, onClick: () -> Unit) = TextView(c).apply {
+    fun outline(c: Context, label: String, color: Int = TEXT, onClick: () -> Unit) = AText(c).apply {
         text = label
         textSize = 15f
         setTextColor(color)
@@ -142,7 +142,7 @@ object Ui {
     }
 
     /** Small round icon button ("−" / "+"). */
-    fun roundIcon(c: Context, label: String, onClick: () -> Unit) = TextView(c).apply {
+    fun roundIcon(c: Context, label: String, onClick: () -> Unit) = AText(c).apply {
         text = label
         textSize = 20f
         setTextColor(TEXT)
@@ -166,5 +166,22 @@ object Ui {
 
     fun setDot(v: View, on: Boolean) {
         (v.background as GradientDrawable).setColor(if (on) GREEN else RED)
+    }
+}
+
+/**
+ * TextView whose alignment follows the screen direction (right in Arabic, left in English),
+ * not each line's own text. Gravity CENTER / END still work.
+ */
+class AText(c: Context) : TextView(c) {
+    init { textAlignment = TEXT_ALIGNMENT_VIEW_START }
+
+    override fun setGravity(gravity: Int) {
+        super.setGravity(gravity)
+        textAlignment = when (gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) {
+            Gravity.CENTER_HORIZONTAL -> TEXT_ALIGNMENT_CENTER
+            Gravity.END, Gravity.RIGHT -> TEXT_ALIGNMENT_VIEW_END
+            else -> TEXT_ALIGNMENT_VIEW_START
+        }
     }
 }

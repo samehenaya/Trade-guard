@@ -62,6 +62,49 @@ object TradeScreen {
         return b
     }
 
+    private val pairRegex = Regex("^[A-Z]{3,5}/[A-Z]{3,5}( ?\\(OTC\\))?$")
+    private val payoutRegex = Regex("^\\+?(\\d{1,3})\\s?%$")
+    private val STAKE_LABELS = setOf("investment", "amount", "المبلغ", "الاستثمار", "مبلغ")
+
+    /** Asset name like "EUR/USD" or "EUR/USD (OTC)": the top-most one on screen (the chart header). */
+    fun findPair(items: List<Item>): Item? =
+        items.filter { pairRegex.matches(it.text.trim().uppercase()) }.minByOrNull { it.top }
+
+    /** Payout % of the pair: the "%" value closest to the pair name (e.g. "+85%" or "85%"). */
+    fun findPayout(items: List<Item>, pair: Item?): Int? {
+        val all = items.mapNotNull { v -> payoutRegex.matchEntire(v.text.trim())?.groupValues?.get(1)?.toIntOrNull()?.let { it to v } }
+            .filter { it.first in 1..100 }
+        if (all.isEmpty()) return null
+        if (pair == null) return all.first().first
+        return all.minByOrNull { abs(it.second.cy - pair.cy) + abs(it.second.cx - pair.cx) / 3 }!!.first
+    }
+
+    /** Stake from the Investment field: the money value closest below its label. */
+    fun findStake(items: List<Item>, screenHeight: Int): Double? {
+        val labels = items.filter { it.text.trim().lowercase() in STAKE_LABELS }
+        for (label in labels) {
+            val v = items.filter { it !== label && it.cy - label.cy in -screenHeight / 50..screenHeight / 8 }
+                .mapNotNull { v -> parseStake(v.text)?.let { it to v } }
+                .minByOrNull { abs(it.second.cy - label.cy) + abs(it.second.cx - label.cx) / 2 }
+            if (v != null) return v.first
+        }
+        return null
+    }
+
+    fun parseStake(raw: String): Double? {
+        val t = raw.trim().replace("$", "").replace("USD", "").replace(",", "").trim()
+        if (t.isEmpty() || t.length > 10) return null
+        return t.toDoubleOrNull()?.takeIf { it > 0 && it < 1_000_000 }
+    }
+
+    /** "BUY" for up/buy/call/higher words, "SELL" for down/sell/put/lower, else null. */
+    fun direction(text: String): String? {
+        val t = text.trim().lowercase()
+        if (listOf("up", "buy", "call", "higher", "أعلى", "شراء", "صعود").any { t == it || t.startsWith("$it ") }) return "BUY"
+        if (listOf("down", "sell", "put", "lower", "أدنى", "بيع", "هبوط").any { t == it || t.startsWith("$it ") }) return "SELL"
+        return null
+    }
+
     /** Trade time in seconds from the Timer field, or null if not seen. */
     fun findTimerSeconds(items: List<Item>, screenHeight: Int, buttons: Box?): Int? {
         val labels = items.filter { it.text.trim().lowercase() in TIMER_LABELS }

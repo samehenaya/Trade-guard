@@ -132,6 +132,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("last_trade_len", 0)
         set(v) = sp.edit().putInt("last_trade_len", v).apply()
 
+    /** Every trade, see TradeLog. */
+    var tradeLog: String
+        get() = sp.getString("trade_log", "") ?: ""
+        set(v) = sp.edit().putString("trade_log", v).apply()
+
     /** "ar" or "en". */
     var language: String
         get() = sp.getString("language", "en") ?: "en"

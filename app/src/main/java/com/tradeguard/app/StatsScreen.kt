@@ -42,20 +42,20 @@ class StatsScreen(private val c: Context) {
             val p = today.pct
             sum.addView(Ui.text(c, String.format(Locale.US, "%+.2f%%", p), 38f, color(p), bold = true))
             sum.addView(Ui.text(c, L.t("${sign(today.end - today.start)} من ${money(today.start)} لـ ${money(today.end)}", "${sign(today.end - today.start)} from ${money(today.start)} to ${money(today.end)}"), 14f, Ui.MUTED))
-            val grid = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(c, 12), 0, 0) }
-            grid.addView(stat(L.t("الصفقات", "Trades"), today.trades.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 4) })
-            grid.addView(stat(L.t("الساعات", "Hours"), today.hours.size.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 4); marginEnd = dp(c, 4) })
             col.addView(sum)
-            sum.addView(grid)
-            val grid2 = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(c, 8), 0, 0) }
-            grid2.addView(stat(L.t("قفل ربح", "Profit locks"), today.profitLocks.toString(), Ui.GREEN), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 4) })
-            grid2.addView(stat(L.t("قفل خسارة", "Loss locks"), today.lossLocks.toString(), Ui.RED), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 4) })
-            sum.addView(grid2)
+            sum.addView(pairRow(
+                stat(L.t("الصفقات", "Trades"), today.trades.toString()),
+                stat(L.t("الساعات", "Hours"), today.hours.size.toString()),
+            ).apply { setPadding(0, dp(c, 12), 0, 0) })
+            sum.addView(pairRow(
+                stat(L.t("قفل ربح", "Profit locks"), today.profitLocks.toString(), Ui.GREEN),
+                stat(L.t("قفل خسارة", "Loss locks"), today.lossLocks.toString(), Ui.RED),
+            ).apply { setPadding(0, dp(c, 8), 0, 0) })
             val best = today.hours.maxByOrNull { it.pct }
             val worst = today.hours.minByOrNull { it.pct }
             if (best != null && worst != null && today.hours.size > 1) {
-                val line = L.t("أحسن ساعة ", "Best hour ") + L.hour(best.hour) + String.format(Locale.US, " (%+.2f%%)", best.pct) +
-                    L.t("، وأسوأ ساعة ", ", worst hour ") + L.hour(worst.hour) + String.format(Locale.US, " (%+.2f%%)", worst.pct)
+                val line = L.t("أحسن ساعة: ", "Best hour: ") + L.hour(best.hour) + String.format(Locale.US, "  %+.2f%%", best.pct) + "\n" +
+                    L.t("أضعف ساعة: ", "Weakest hour: ") + L.hour(worst.hour) + String.format(Locale.US, "  %+.2f%%", worst.pct)
                 sum.addView(Ui.text(c, line, 13f, Ui.MUTED).apply {
                     setPadding(0, dp(c, 10), 0, 0)
                 })
@@ -95,6 +95,13 @@ class StatsScreen(private val c: Context) {
         col.addView(Ui.text(c, L.t("ملاحظة: عدد الصفقات تقريبي، بيعدّ كل ضغطة شراء أو بيع شافها.", "Note: the trade count is approximate; it counts every Buy/Sell press it saw."), 12f, Ui.MUTED).apply {
             setPadding(0, dp(c, 12), 0, 0)
         })
+    }
+
+    /** Two equal boxes side by side, same gap in every row. */
+    private fun pairRow(a: View, b: View) = LinearLayout(c).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(a, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 5) })
+        addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 5) })
     }
 
     private fun stat(title: String, value: String, color: Int = Ui.TEXT) = LinearLayout(c).apply {

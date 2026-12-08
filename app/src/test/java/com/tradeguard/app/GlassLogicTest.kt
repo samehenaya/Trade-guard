@@ -104,9 +104,9 @@ class HourLogTest {
         val d = days[0]
         org.junit.Assert.assertEquals("2026-12-08", d.day)
         org.junit.Assert.assertEquals(2, d.hours.size)
-        org.junit.Assert.assertEquals(100.0, d.hours[0].start, 1e-9)   // start kept
+        org.junit.Assert.assertEquals(999.0, d.hours[0].start, 1e-9)   // baseline is the truth
         org.junit.Assert.assertEquals("tp", d.hours[0].reason)
-        org.junit.Assert.assertEquals(6.0, d.pct, 1e-9)
+        org.junit.Assert.assertEquals((106.0 - 999.0) / 999.0 * 100, d.pct, 1e-9)
         org.junit.Assert.assertEquals(1, d.locks)
         // Old days are dropped.
         for (day in 1..20) t = com.tradeguard.app.guard.HourLog.upsert(t, java.time.ZonedDateTime.of(2026, 11, day, 10, 0, 0, 0, zone).toInstant().toEpochMilli(), zone, 1.0, 1.0, "")
@@ -127,5 +127,55 @@ class HourLogTradesTest {
         org.junit.Assert.assertEquals(103.0, d.end, 1e-9)
         // Old 5-column lines still parse.
         org.junit.Assert.assertEquals(0, com.tradeguard.app.guard.HourLog.parse("2026-12-08|9|1.0|2.0|tp").single().trades)
+    }
+}
+
+
+class TradeFeaturesTest {
+    private val zone = java.time.ZoneId.of("UTC")
+
+    @org.junit.Test fun sanitizeFixesMisreadStart() {
+        val t = "2026-12-08|22|156.47|173.15|tp|4\n2026-12-08|23|0.06|196.43|tp|6"
+        val fixed = com.tradeguard.app.guard.HourLog.parse(com.tradeguard.app.guard.HourLog.sanitize(t, 10.0, 5.0))
+        org.junit.Assert.assertEquals(173.15, fixed[1].start, 1e-9)
+        org.junit.Assert.assertEquals("tp", fixed[1].reason)          // +13.4% is a real profit lock at 10%
+        val fixed2 = com.tradeguard.app.guard.HourLog.parse(com.tradeguard.app.guard.HourLog.sanitize(t, 15.0, 5.0))
+        org.junit.Assert.assertEquals("", fixed2[1].reason)            // not a lock at 15%
+        org.junit.Assert.assertEquals("tp", fixed2[0].reason)          // good hour untouched
+    }
+
+    @org.junit.Test fun tradeLogOpenSettle() {
+        val L = com.tradeguard.app.guard.TradeLog
+        var t = L.open("", com.tradeguard.app.guard.TradeLog.Trade(1L, "EUR/USD", 85, 5, "BUY", 10.0, 100.0, 0.0, "open"))
+        org.junit.Assert.assertTrue(L.hasOpen(t))
+        t = L.settle(t, 108.5)
+        val tr = L.parse(t).single()
+        org.junit.Assert.assertEquals("win", tr.status)
+        org.junit.Assert.assertEquals(8.5, tr.profit, 1e-9)
+        t = L.open(t, com.tradeguard.app.guard.TradeLog.Trade(2L, "EUR/USD", 85, 5, "SELL", 10.0, 108.5, 0.0, "open"))
+        t = L.open(t, com.tradeguard.app.guard.TradeLog.Trade(3L, "GBP/USD", 80, 5, "SELL", 10.0, 98.5, 0.0, "open"))
+        t = L.settle(t, 88.5)
+        val all = L.parse(t)
+        org.junit.Assert.assertEquals("unknown", all[1].status)
+        org.junit.Assert.assertEquals("loss", all[2].status)
+        org.junit.Assert.assertEquals(-10.0, all[2].profit, 1e-9)
+    }
+
+    @org.junit.Test fun readsPairPayoutStake() {
+        val S = com.tradeguard.app.guard.TradeScreen
+        val items = listOf(
+            com.tradeguard.app.guard.TradeScreen.Item("EUR/USD (OTC)", 40, 200, 300, 240),
+            com.tradeguard.app.guard.TradeScreen.Item("+85%", 320, 200, 400, 240),
+            com.tradeguard.app.guard.TradeScreen.Item("Investment", 600, 1700, 800, 1740),
+            com.tradeguard.app.guard.TradeScreen.Item("$10", 600, 1750, 800, 1810),
+            com.tradeguard.app.guard.TradeScreen.Item("50%", 40, 1300, 100, 1330),
+        )
+        val p = S.findPair(items)
+        org.junit.Assert.assertEquals("EUR/USD (OTC)", p!!.text)
+        org.junit.Assert.assertEquals(85, S.findPayout(items, p))
+        org.junit.Assert.assertEquals(10.0, S.findStake(items, 2400)!!, 1e-9)
+        org.junit.Assert.assertEquals("BUY", S.direction("Up"))
+        org.junit.Assert.assertEquals("SELL", S.direction("SELL"))
+        org.junit.Assert.assertNull(S.direction("Upload"))
     }
 }
