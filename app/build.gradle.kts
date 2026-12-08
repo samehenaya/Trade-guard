@@ -11,8 +11,8 @@ android {
         applicationId = "com.tradeguard.watch"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.3.2"
     }
 
     // Fixed debug key (not a secret) so a new APK installs over the old one without uninstalling.
@@ -22,6 +22,8 @@ android {
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
 

@@ -30,6 +30,12 @@ jobs:
           gradle --no-daemon assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk TradeGuard.apk
 
+      - name: Check APK (signature + package info)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose --print-certs TradeGuard.apk
+          "$BT/aapt" dump badging TradeGuard.apk | head -5
+
       - uses: actions/upload-artifact@v4
         with:
           name: TradeGuard-apk
