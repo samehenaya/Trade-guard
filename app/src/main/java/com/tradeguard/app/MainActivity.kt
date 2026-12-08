@@ -62,6 +62,7 @@ class MainActivity : Activity() {
     private lateinit var pressToggle: TextView
     private lateinit var timerToggle: TextView
     private lateinit var timerInfo: TextView
+    private lateinit var manualSecInput: EditText
     private lateinit var updateCard: LinearLayout
     private lateinit var updateText: TextView
     private lateinit var updateButton: TextView
@@ -217,7 +218,9 @@ class MainActivity : Activity() {
         }
         glass.addView(timerToggle)
         glass.addView(label("وقت الصفقة اليدوي بالثواني (إذا ما قدر يقرأه):"))
-        glass.addView(numberStepper(prefs.manualTradeSeconds.toDouble(), 1.0, 1.0) { prefs.manualTradeSeconds = it.toInt() })
+        val secBox = numberStepper(prefs.manualTradeSeconds.toDouble(), 1.0, 1.0) { prefs.manualTradeSeconds = it.toInt() }
+        manualSecInput = secBox.tag as EditText
+        glass.addView(secBox)
         timerInfo = Ui.text(c, "", 13f, Ui.MUTED).apply { setPadding(0, dp(c, 8), 0, 0) }
         glass.addView(timerInfo)
         glass.addView(Ui.text(c, "تنبيه: الطبقة بتمنع الضغط بس. إذا طفيت مراقب الشاشة من الإعدادات أو فتحت كيوتكس من جهاز تاني، القفل ما بيشتغل.", 12f, Ui.ORANGE).apply {
@@ -430,6 +433,9 @@ class MainActivity : Activity() {
         setToggle(pressToggle, prefs.pressLockEnabled, "ضغطة وحدة لكل صفقة")
         setToggle(timerToggle, prefs.useScreenTimer, "اقرأ وقت الصفقة من كيوتكس")
         val t = prefs.lastTimerSeconds
+        // Follow the time read from Quotex, unless the user is typing in the field.
+        val manual = prefs.manualTradeSeconds.toString()
+        if (!manualSecInput.hasFocus() && manualSecInput.text.toString() != manual) manualSecInput.setText(manual)
         timerInfo.text = buildString {
             append(if (t > 0) "الوقت اللي قرأه من كيوتكس: ${seconds(t)}" else "لسا ما قرأ وقت الصفقة من كيوتكس.")
             append('\n').append("الوقت المستعمل هلأ: ${seconds(prefs.tradeSeconds)}")
@@ -480,6 +486,7 @@ class MainActivity : Activity() {
         box.addView(Ui.roundIcon(this, "−") { bump(-1) })
         box.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         box.addView(Ui.roundIcon(this, "+") { bump(+1) })
+        box.tag = input
         return box
     }
 

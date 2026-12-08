@@ -108,6 +108,8 @@ class ScreenWatcherService : AccessibilityService() {
         prefs.buttonsFound = box != null
         TradeScreen.findTimerSeconds(scan.texts, screenHeight, box)?.let {
             if (it != prefs.lastTimerSeconds) prefs.lastTimerSeconds = it
+            // Keep the manual field in step with Quotex, so it is right if reading stops later.
+            if (it != prefs.manualTradeSeconds) prefs.manualTradeSeconds = it
         }
         val topLimit = (screenHeight * prefs.topRegionFraction).toInt()
         prefs.lastDiagnostics = buildString {
