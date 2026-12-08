@@ -45,6 +45,8 @@ class ScreenWatcherService : AccessibilityService() {
     private var pressUntil = 0L      // elapsedRealtime
     private var lastPressAt = 0L     // elapsedRealtime
     private var ticking = false
+    private var quotexPageAt = 0L     // elapsedRealtime of the last browser scan that showed Quotex
+    private var quotexPagePkg: String? = null
     private val tickRunnable = Runnable { tick() }
 
     override fun onServiceConnected() {
@@ -75,7 +77,8 @@ class ScreenWatcherService : AccessibilityService() {
         var watched = pkg in prefs.watchedPackages || keywords.any { pkg.lowercase().contains(it) }
 
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
-            if (watched || pkg == quotexPkg) onClick(prefs, event)
+            val pageOk = !isBrowser || (pkg == quotexPagePkg && SystemClock.elapsedRealtime() - quotexPageAt < PAGE_FRESH_MS)
+            if ((watched || pkg == quotexPkg) && pageOk) onClick(prefs, event)
             return
         }
 
@@ -99,15 +102,24 @@ class ScreenWatcherService : AccessibilityService() {
 
         val scan = Scan()
         collect(root, scan, 0)
-        if (isBrowser && !watched && !scan.mentionsKeyword(keywords)) return
-        quotexPkg = pkg
-
         val screenHeight = resources.displayMetrics.heightPixels
         val words = TradeScreen.words(prefs.buttonWords)
         val box = TradeScreen.findButtons(scan.texts, screenHeight, words)
+        val timer = TradeScreen.findTimerSeconds(scan.texts, screenHeight, box)
+
+        if (isBrowser) {
+            // In a browser only the Quotex page counts: its name on screen, or its trade panel
+            // (Buy/Sell buttons + Timer). Any other site: no glass, no balance reading.
+            val isQuotexPage = scan.mentionsKeyword(keywords) || (box != null && timer != null)
+            quotexPageAt = if (isQuotexPage) now else 0L
+            quotexPagePkg = pkg
+            if (!isQuotexPage) return
+        }
+        quotexPkg = pkg
+
         if (box != null) buttons = Rect(box.left, box.top, box.right, box.bottom)
         if (box != null) prefs.buttonsSeenAt = System.currentTimeMillis()
-        TradeScreen.findTimerSeconds(scan.texts, screenHeight, box)?.let {
+        timer?.let {
             if (it != prefs.lastTimerSeconds) prefs.lastTimerSeconds = it
             // Keep the manual field in step with Quotex, so it is right if reading stops later.
             if (it != prefs.manualTradeSeconds) prefs.manualTradeSeconds = it
@@ -271,6 +283,10 @@ class ScreenWatcherService : AccessibilityService() {
     private fun quotexInFront(prefs: Prefs): Boolean {
         val pkg = try { rootInActiveWindow?.packageName?.toString() } catch (e: Exception) { null } ?: return false
         if (pkg == packageName) return false
+        if (isBrowser(pkg)) {
+            // Only while the browser shows the Quotex page (the chart moves, so scans keep coming).
+            return pkg == quotexPagePkg && quotexPageAt > 0 && SystemClock.elapsedRealtime() - quotexPageAt < PAGE_FRESH_MS
+        }
         return pkg == quotexPkg || pkg in prefs.watchedPackages
     }
 
@@ -319,6 +335,7 @@ class ScreenWatcherService : AccessibilityService() {
     companion object {
         private const val SCAN_INTERVAL_MS = 700L
         private const val TICK_MS = 250L
+        private const val PAGE_FRESH_MS = 4000L
         /** Wait this long after a trade should have closed before trusting the balance. */
         private const val SETTLE_GRACE_MS = 4000L
         private const val MAX_DEPTH = 80
