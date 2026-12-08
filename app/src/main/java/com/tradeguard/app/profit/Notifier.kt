@@ -1,5 +1,6 @@
 package com.tradeguard.app.profit
 
+import com.tradeguard.app.ui.L
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,8 +19,8 @@ object Notifier {
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-            val ch = NotificationChannel(CHANNEL_ID, "هدف الربح", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "تنبيه لما يوصل الربح للهدف"
+            val ch = NotificationChannel(CHANNEL_ID, L.t("هدف الربح", "Lock alerts"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = L.t("تنبيه لما يوصل الربح للهدف", "Alerts for locks and unlocks")
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 400, 200, 400, 200, 600)
             }

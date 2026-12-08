@@ -1,5 +1,6 @@
 package com.tradeguard.app.watcher
 
+import com.tradeguard.app.ui.L
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.os.Handler
@@ -64,6 +65,7 @@ class ScreenWatcherService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
+        L.load(this)
         if (pkg == packageName || pkg in IGNORED) return
         val prefs = Prefs(this)
         val keywords = prefs.keywords
@@ -126,16 +128,16 @@ class ScreenWatcherService : AccessibilityService() {
         }
         val topLimit = (screenHeight * prefs.topRegionFraction).toInt()
         prefs.lastDiagnostics = buildString {
-            append("التطبيق: ").append(pkg).append('\n')
-            append("عدد العناصر: ").append(scan.nodes).append("، فيها نص: ").append(scan.texts.size).append('\n')
+            append(L.t("التطبيق: ", "App: ")).append(pkg).append('\n')
+            append(L.t("عدد العناصر: ", "Nodes: ")).append(scan.nodes).append(L.t("، فيها نص: ", ", with text: ")).append(scan.texts.size).append('\n')
             val topTexts = scan.texts.filter { it.top in 0..topLimit }.take(10).map { it.text.take(24) }
-            append("نصوص فوق الشاشة: ").append(if (topTexts.isEmpty()) "ولا شي" else topTexts.joinToString(" | ")).append('\n')
+            append(L.t("نصوص فوق الشاشة: ", "Top texts: ")).append(if (topTexts.isEmpty()) L.t("ولا شي", "nothing") else topTexts.joinToString(" | ")).append('\n')
             val low = scan.texts.filter { it.top >= screenHeight / 2 }.take(14).map { it.text.take(16) }
-            append("نصوص تحت: ").append(if (low.isEmpty()) "ولا شي" else low.joinToString(" | ")).append('\n')
-            append("أزرار الشراء والبيع: ").append(if (box != null) "لقيتهم" else "ما لقيتهم")
+            append(L.t("نصوص تحت: ", "Lower texts: ")).append(if (low.isEmpty()) L.t("ولا شي", "nothing") else low.joinToString(" | ")).append('\n')
+            append(L.t("أزرار الشراء والبيع: ", "Buy/Sell buttons: ")).append(if (box != null) L.t("لقيتهم", "found") else L.t("ما لقيتهم", "not found"))
         }
         prefs.lastCandidates = scan.candidates.sortedBy { it.top }.take(6)
-            .joinToString("\n") { "${it.raw}  (ارتفاع ${it.top})" }
+            .joinToString("\n") { L.t("${it.raw}  (ارتفاع ${it.top})", "${it.raw}  (height ${it.top})") }
 
         val picked = BalanceParser.pickBalance(scan.candidates, screenHeight, prefs.topRegionFraction) ?: return
 
@@ -225,11 +227,11 @@ class ScreenWatcherService : AccessibilityService() {
         if (ev is HourGuard.Event.TakeProfit || ev is HourGuard.Event.StopLoss) prefs.unlockNotified = false
         when (ev) {
             is HourGuard.Event.TakeProfit -> {
-                Notifier.show(this, "وصلت هدف الساعة", "ربحت ${pct(ev.pct)} بهالساعة. كيوتكس مقفول لحد الساعة ${clock(ev.until)}.")
+                Notifier.show(this, L.t("وصلت هدف الساعة", "Hour target reached"), L.t("ربحت ${pct(ev.pct)} بهالساعة. كيوتكس مقفول لحد الساعة ${clock(ev.until)}.", "You made ${pct(ev.pct)} this hour. Quotex is locked until ${clock(ev.until)}."))
                 ensureTicking()
             }
             is HourGuard.Event.StopLoss -> {
-                Notifier.show(this, "وصلت حد الخسارة", "خسرت ${pct(-ev.pct)} بهالساعة. كيوتكس مقفول لحد الساعة ${clock(ev.until)}. ارتاح شوي.")
+                Notifier.show(this, L.t("وصلت حد الخسارة", "Loss limit reached"), L.t("خسرت ${pct(-ev.pct)} بهالساعة. كيوتكس مقفول لحد الساعة ${clock(ev.until)}. ارتاح شوي.", "You lost ${pct(-ev.pct)} this hour. Quotex is locked until ${clock(ev.until)}. Take a break."))
                 ensureTicking()
             }
             else -> Unit
@@ -244,6 +246,8 @@ class ScreenWatcherService : AccessibilityService() {
 
     private fun tick() {
         ticking = false
+        L.load(this)
+        com.tradeguard.app.ui.Ui.load(this)
         val prefs = Prefs(this)
         val now = System.currentTimeMillis()
         val hs = prefs.hourState
@@ -252,7 +256,7 @@ class ScreenWatcherService : AccessibilityService() {
         val pressActive = prefs.pressLockEnabled && pressLeft > 0
         if (!hourLocked && !prefs.unlockNotified && hs.lockUntil in 1..now) {
             prefs.unlockNotified = true
-            Notifier.show(this, "انفتح القفل", "بلّشت ساعة جديدة. بتقدر ترجع تتداول بانضباط.")
+            Notifier.show(this, L.t("انفتح القفل", "Unlocked"), L.t("بلّشت ساعة جديدة. بتقدر ترجع تتداول بانضباط.", "A new hour started. You can trade again, with discipline."))
         }
         if (!hourLocked && !pressActive) {
             overlay.hideAll()
@@ -264,8 +268,9 @@ class ScreenWatcherService : AccessibilityService() {
             val tp = hs.reason == HourGuard.TP
             val change = if (prefs.lastBalance.isNaN()) 0.0 else HourGuard.changePct(hs, prefs.lastBalance)
             overlay.showLock(
-                title = if (tp) "وصلت هدف الساعة ${pct(change)}" else "وصلت حد الخسارة ${pct(-change)}",
-                body = "كيوتكس مقفول لحد الساعة ${clock(hs.lockUntil)}\nباقي ${String.format(Locale.US, "%d:%02d", left / 60, left % 60)}",
+                title = if (tp) L.t("وصلت هدف الساعة ${pct(change)}", "Hour target reached ${pct(change)}") else L.t("وصلت حد الخسارة ${pct(-change)}", "Loss limit reached ${pct(-change)}"),
+                body = com.tradeguard.app.ui.L.t("كيوتكس مقفول لحد الساعة ${clock(hs.lockUntil)}", "Quotex is locked until ${clock(hs.lockUntil)}") +
+                    "\n" + com.tradeguard.app.ui.L.t("باقي", "Left") + " " + String.format(Locale.US, "%d:%02d", left / 60, left % 60),
                 titleColor = if (tp) com.tradeguard.app.ui.Ui.GREEN else com.tradeguard.app.ui.Ui.RED,
                 onLeave = { performGlobalAction(GLOBAL_ACTION_HOME) },
             )
@@ -273,7 +278,7 @@ class ScreenWatcherService : AccessibilityService() {
 
         if (pressActive && front && !hourLocked) {
             val sec = (pressLeft + 999) / 1000
-            overlay.showPress(pressArea(), "استنى $sec ث ⏳")
+            overlay.showPress(pressArea(), L.t("استنى $sec ث ⏳", "Wait $sec s ⏳"))
         } else overlay.hidePress()
 
         ticking = true
@@ -356,7 +361,6 @@ class ScreenWatcherService : AccessibilityService() {
 
         fun pct(v: Double): String = String.format(Locale.US, "%.1f%%", v)
 
-        fun clock(ms: Long): String =
-            Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+        fun clock(ms: Long): String = com.tradeguard.app.ui.L.clock(ms)
     }
 }

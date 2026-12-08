@@ -132,6 +132,15 @@ class Prefs(context: Context) {
         get() = sp.getInt("last_trade_len", 0)
         set(v) = sp.edit().putInt("last_trade_len", v).apply()
 
+    /** "ar" or "en". */
+    var language: String
+        get() = sp.getString("language", "ar") ?: "ar"
+        set(v) = sp.edit().putString("language", v).apply()
+
+    var darkTheme: Boolean
+        get() = sp.getBoolean("dark_theme", true)
+        set(v) = sp.edit().putBoolean("dark_theme", v).apply()
+
     /** Every hour of the last days, see HourLog. */
     var hourLog: String
         get() = sp.getString("hour_log", "") ?: ""

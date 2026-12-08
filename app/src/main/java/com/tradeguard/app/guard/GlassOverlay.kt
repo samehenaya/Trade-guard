@@ -1,5 +1,6 @@
 package com.tradeguard.app.guard
 
+import com.tradeguard.app.ui.L
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -100,7 +101,7 @@ class GlassOverlay(private val service: AccessibilityService) {
             val b = Ui.text(c, body, 16f).apply { gravity = Gravity.CENTER }
             card.addView(t)
             card.addView(b)
-            card.addView(Ui.outline(c, "اطلع لبرا  ⌂", Ui.BLUE) { onLeave() })
+            card.addView(Ui.outline(c, L.t("اطلع لبرا  ⌂", "Leave  ⌂"), Ui.BLUE) { onLeave() })
             root.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply {
                 val m = dp(c, 24); leftMargin = m; rightMargin = m
             })

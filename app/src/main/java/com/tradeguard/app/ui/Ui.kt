@@ -17,16 +17,34 @@ import android.widget.TextView
  * navy background, raised panels, outlined boxes, green/red action buttons, blue accent.
  */
 object Ui {
-    val BG = Color.parseColor("#1D2030")
-    val PANEL = Color.parseColor("#262A3C")
-    val FIELD = Color.parseColor("#2E3346")
-    val STROKE = Color.parseColor("#3D4359")
-    val TEXT = Color.parseColor("#FFFFFF")
-    val MUTED = Color.parseColor("#9AA1B9")
-    val GREEN = Color.parseColor("#0FBF61")
-    val RED = Color.parseColor("#E8483A")
-    val BLUE = Color.parseColor("#3B8BF6")
-    val ORANGE = Color.parseColor("#F5A623")
+    var BG = Color.parseColor("#1D2030"); private set
+    var PANEL = Color.parseColor("#262A3C"); private set
+    var FIELD = Color.parseColor("#2E3346"); private set
+    var STROKE = Color.parseColor("#3D4359"); private set
+    var TEXT = Color.parseColor("#FFFFFF"); private set
+    var MUTED = Color.parseColor("#9AA1B9"); private set
+    var GREEN = Color.parseColor("#0FBF61"); private set
+    var RED = Color.parseColor("#E8483A"); private set
+    var BLUE = Color.parseColor("#3B8BF6"); private set
+    var ORANGE = Color.parseColor("#F5A623"); private set
+
+    var dark = true; private set
+
+    /** Dark (Quotex-like) or light palette, from the saved setting. Call before building views. */
+    fun load(c: Context) {
+        dark = com.tradeguard.app.core.Prefs(c).darkTheme
+        fun p(d: String, l: String) = Color.parseColor(if (dark) d else l)
+        BG = p("#1D2030", "#F3F5FA")
+        PANEL = p("#262A3C", "#FFFFFF")
+        FIELD = p("#2E3346", "#EEF1F7")
+        STROKE = p("#3D4359", "#D5DAE6")
+        TEXT = p("#FFFFFF", "#161A2B")
+        MUTED = p("#9AA1B9", "#5E667C")
+        GREEN = p("#0FBF61", "#0A9A4F")
+        RED = p("#E8483A", "#D63A2C")
+        BLUE = p("#3B8BF6", "#2B6FDB")
+        ORANGE = p("#F5A623", "#C77C00")
+    }
 
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
 

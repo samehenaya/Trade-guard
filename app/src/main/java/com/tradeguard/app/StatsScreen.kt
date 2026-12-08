@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import com.tradeguard.app.core.Prefs
 import com.tradeguard.app.guard.HourGuard
 import com.tradeguard.app.guard.HourLog
+import com.tradeguard.app.ui.L
 import com.tradeguard.app.ui.Ui
 import com.tradeguard.app.ui.Ui.dp
 import com.tradeguard.app.watcher.ScreenWatcherService.Companion.money
@@ -34,26 +35,28 @@ class StatsScreen(private val c: Context) {
         val today = days.firstOrNull { it.day == todayKey }
 
         // ---- Today summary ----
-        val sum = Ui.card(c, "خلاصة اليوم")
+        val sum = Ui.card(c, L.t("خلاصة اليوم", "Today's summary"))
         if (today == null) {
-            sum.addView(Ui.text(c, "لسا ما في إشي اليوم. افتح كيوتكس وبلّش.", 14f, Ui.MUTED))
+            sum.addView(Ui.text(c, L.t("لسا ما في إشي اليوم. افتح كيوتكس وبلّش.", "Nothing today yet. Open Quotex to start."), 14f, Ui.MUTED))
         } else {
             val p = today.pct
             sum.addView(Ui.text(c, String.format(Locale.US, "%+.2f%%", p), 38f, color(p), bold = true))
-            sum.addView(Ui.text(c, "${sign(today.end - today.start)} من ${money(today.start)} لـ ${money(today.end)}", 14f, Ui.MUTED))
+            sum.addView(Ui.text(c, L.t("${sign(today.end - today.start)} من ${money(today.start)} لـ ${money(today.end)}", "${sign(today.end - today.start)} from ${money(today.start)} to ${money(today.end)}"), 14f, Ui.MUTED))
             val grid = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(c, 12), 0, 0) }
-            grid.addView(stat("الصفقات", today.trades.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 4) })
-            grid.addView(stat("الساعات", today.hours.size.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 4); marginEnd = dp(c, 4) })
+            grid.addView(stat(L.t("الصفقات", "Trades"), today.trades.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 4) })
+            grid.addView(stat(L.t("الساعات", "Hours"), today.hours.size.toString()), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 4); marginEnd = dp(c, 4) })
             col.addView(sum)
             sum.addView(grid)
             val grid2 = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(c, 8), 0, 0) }
-            grid2.addView(stat("قفل ربح", today.profitLocks.toString(), Ui.GREEN), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 4) })
-            grid2.addView(stat("قفل خسارة", today.lossLocks.toString(), Ui.RED), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 4) })
+            grid2.addView(stat(L.t("قفل ربح", "Profit locks"), today.profitLocks.toString(), Ui.GREEN), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 4) })
+            grid2.addView(stat(L.t("قفل خسارة", "Loss locks"), today.lossLocks.toString(), Ui.RED), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 4) })
             sum.addView(grid2)
             val best = today.hours.maxByOrNull { it.pct }
             val worst = today.hours.minByOrNull { it.pct }
             if (best != null && worst != null && today.hours.size > 1) {
-                sum.addView(Ui.text(c, String.format(Locale.US, "أحسن ساعة %02d:00 (%+.2f%%)، وأسوأ ساعة %02d:00 (%+.2f%%)", best.hour, best.pct, worst.hour, worst.pct), 13f, Ui.MUTED).apply {
+                val line = L.t("أحسن ساعة ", "Best hour ") + L.hour(best.hour) + String.format(Locale.US, " (%+.2f%%)", best.pct) +
+                    L.t("، وأسوأ ساعة ", ", worst hour ") + L.hour(worst.hour) + String.format(Locale.US, " (%+.2f%%)", worst.pct)
+                sum.addView(Ui.text(c, line, 13f, Ui.MUTED).apply {
                     setPadding(0, dp(c, 10), 0, 0)
                 })
             }
@@ -61,35 +64,35 @@ class StatsScreen(private val c: Context) {
         if (sum.parent == null) col.addView(sum)
 
         // ---- Today hour by hour ----
-        val hours = Ui.card(c, "اليوم ساعة بساعة")
-        if (today == null) hours.addView(Ui.text(c, "لسا ما في ساعات.", 13f, Ui.MUTED))
+        val hours = Ui.card(c, L.t("اليوم ساعة بساعة", "Today hour by hour"))
+        if (today == null) hours.addView(Ui.text(c, L.t("لسا ما في ساعات.", "No hours yet."), 13f, Ui.MUTED))
         today?.hours?.reversed()?.forEach { h ->
             val mark = when (h.reason) {
-                HourGuard.TP -> "  🔒 ربح"
-                HourGuard.SL -> "  🔒 خسارة"
+                HourGuard.TP -> L.t("  🔒 ربح", "  🔒 profit")
+                HourGuard.SL -> L.t("  🔒 خسارة", "  🔒 loss")
                 else -> ""
             }
             hours.addView(row(
-                String.format(Locale.US, "الساعة %02d:00", h.hour) + mark,
-                "${money(h.start)} ← ${money(h.end)}  ·  صفقات ${h.trades}",
+                L.t("الساعة ", "") + L.hour(h.hour) + mark,
+                L.t("${money(h.start)} ← ${money(h.end)}  ·  صفقات ${h.trades}", "${money(h.start)} → ${money(h.end)}  ·  trades ${h.trades}"),
                 h.pct,
             ))
         }
         col.addView(hours)
 
         // ---- Last days ----
-        val pastCard = Ui.card(c, "الأيام الماضية")
+        val pastCard = Ui.card(c, L.t("الأيام الماضية", "Previous days"))
         val past = days.filter { it.day != todayKey }.reversed()
-        if (past.isEmpty()) pastCard.addView(Ui.text(c, "لسا ما في أيام قبل اليوم.", 13f, Ui.MUTED))
+        if (past.isEmpty()) pastCard.addView(Ui.text(c, L.t("لسا ما في أيام قبل اليوم.", "No days before today yet."), 13f, Ui.MUTED))
         for (d in past) {
             pastCard.addView(row(
                 d.day,
-                "${sign(d.end - d.start)}  ·  صفقات ${d.trades}  ·  قفل ربح ${d.profitLocks}  ·  قفل خسارة ${d.lossLocks}",
+                L.t("${sign(d.end - d.start)}  ·  صفقات ${d.trades}  ·  قفل ربح ${d.profitLocks}  ·  قفل خسارة ${d.lossLocks}", "${sign(d.end - d.start)}  ·  trades ${d.trades}  ·  profit locks ${d.profitLocks}  ·  loss locks ${d.lossLocks}"),
                 d.pct,
             ))
         }
         col.addView(pastCard)
-        col.addView(Ui.text(c, "ملاحظة: عدد الصفقات تقريبي، بيعدّ كل ضغطة شراء أو بيع شافها.", 12f, Ui.MUTED).apply {
+        col.addView(Ui.text(c, L.t("ملاحظة: عدد الصفقات تقريبي، بيعدّ كل ضغطة شراء أو بيع شافها.", "Note: the trade count is approximate; it counts every Buy/Sell press it saw."), 12f, Ui.MUTED).apply {
             setPadding(0, dp(c, 12), 0, 0)
         })
     }

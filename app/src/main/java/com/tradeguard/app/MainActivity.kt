@@ -1,5 +1,6 @@
 package com.tradeguard.app
 
+import com.tradeguard.app.ui.L
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
@@ -44,7 +45,7 @@ import java.util.Locale
 class MainActivity : Activity() {
 
     private enum class Screen(val title: String, val icon: String) {
-        HOME("الرئيسية", "🏠"), STATS("الإحصائيات", "📊"), SETTINGS("الإعدادات", "⚙️")
+        HOME(L.t("الرئيسية", "Home"), "🏠"), STATS(L.t("الإحصائيات", "Statistics"), "📊"), SETTINGS(L.t("الإعدادات", "Settings"), "⚙️")
     }
 
     private lateinit var prefs: Prefs
@@ -193,8 +194,8 @@ class MainActivity : Activity() {
         val brand = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(c, 20)) }
         brand.addView(ImageView(c).apply { setImageResource(R.drawable.ic_launcher) }, LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)))
         val names = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(c, 12), 0, dp(c, 12), 0) }
-        names.addView(Ui.text(c, "حارس التداول", 18f, bold = true))
-        names.addView(Ui.text(c, "أداة انضباط، مش تداول آلي", 12f, Ui.MUTED))
+        names.addView(Ui.text(c, L.t("حارس التداول", "Trade Guard"), 18f, bold = true))
+        names.addView(Ui.text(c, L.t("أداة انضباط، مش تداول آلي", "A discipline tool, not auto-trading"), 12f, Ui.MUTED))
         brand.addView(names)
         d.addView(brand)
         d.addView(View(c).apply { setBackgroundColor(Ui.STROKE) }, LinearLayout.LayoutParams(-1, dp(c, 1)))
@@ -210,8 +211,8 @@ class MainActivity : Activity() {
             d.addView(item)
         }
         d.addView(View(c), LinearLayout.LayoutParams(-1, 0, 1f))
-        d.addView(Ui.link(c, "دوّر على تحديث") { setDrawer(false); checkUpdate(manual = true) })
-        d.addView(Ui.text(c, "النسخة ${versionName()}", 12f, Ui.MUTED))
+        d.addView(Ui.link(c, L.t("دوّر على تحديث", "Check for update")) { setDrawer(false); checkUpdate(manual = true) })
+        d.addView(Ui.text(c, L.t("النسخة ${versionName()}", "Version ${versionName()}"), 12f, Ui.MUTED))
         return d
     }
 
@@ -234,7 +235,7 @@ class MainActivity : Activity() {
     private fun show(s: Screen) {
         screen = s
         for ((k, v) in pages) v.visibility = if (k == s) View.VISIBLE else View.GONE
-        barTitle.text = if (s == Screen.HOME) "حارس التداول" else s.title
+        barTitle.text = if (s == Screen.HOME) L.t("حارس التداول", "Trade Guard") else s.title
         for ((k, v) in menuItems) {
             val on = k == s
             v.setTextColor(if (on) Ui.GREEN else Ui.TEXT)
@@ -278,7 +279,7 @@ class MainActivity : Activity() {
         updateCard = Ui.card(c).apply { background = Ui.rounded(c, Ui.PANEL, 14, Ui.BLUE) }
         updateText = Ui.text(c, "", 14f)
         updateCard.addView(updateText)
-        updateButton = Ui.action(c, "حدّث هلأ", Ui.BLUE) { startUpdate() }
+        updateButton = Ui.action(c, L.t("حدّث هلأ", "Update now"), Ui.BLUE) { startUpdate() }
         updateCard.addView(updateButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, 10) })
         updateCard.visibility = View.GONE
         col.addView(updateCard)
@@ -328,8 +329,8 @@ class MainActivity : Activity() {
         heroCard.addView(ends)
 
         val boxes = row().apply { setPadding(0, dp(c, 16), 0, 0) }
-        val (b1, v1) = valueBox("الرصيد الحالي")
-        val (b2, v2) = valueBox("بداية الساعة")
+        val (b1, v1) = valueBox(L.t("الرصيد الحالي", "Balance now"))
+        val (b2, v2) = valueBox(L.t("بداية الساعة", "Hour start"))
         balanceValue = v1; baseValue = v2
         boxes.addView(b1, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 6) })
         boxes.addView(b2, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 6) })
@@ -349,7 +350,7 @@ class MainActivity : Activity() {
         }
         val tr = row().apply { gravity = Gravity.CENTER_VERTICAL }
         val tt = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        tt.addView(Ui.text(c, "اليوم", 15f, Ui.MUTED, bold = true))
+        tt.addView(Ui.text(c, L.t("اليوم", "Today"), 15f, Ui.MUTED, bold = true))
         todaySub = Ui.text(c, "", 13f, Ui.MUTED)
         tt.addView(todaySub)
         tr.addView(tt, LinearLayout.LayoutParams(0, -2, 1f))
@@ -359,7 +360,7 @@ class MainActivity : Activity() {
         today.addView(tr)
         col.addView(today)
 
-        col.addView(Ui.text(c, "القفل إجباري: إذا وصلت نسبة الربح أو الخسارة بالساعة، كيوتكس بيتسكّر لبداية الساعة الجاية.", 12f, Ui.MUTED).apply {
+        col.addView(Ui.text(c, L.t("القفل إجباري: إذا وصلت نسبة الربح أو الخسارة بالساعة، كيوتكس بيتسكّر لبداية الساعة الجاية.", "The lock is forced: when the hour's profit or loss % is reached, Quotex is locked until the next hour."), 12f, Ui.MUTED).apply {
             setPadding(dp(c, 4), dp(c, 14), dp(c, 4), 0)
         })
         return col
@@ -376,13 +377,13 @@ class MainActivity : Activity() {
 
         val n = Notifier.canNotify(this)
         when {
-            !on -> banner("مراقب الشاشة مطفي. الحماية مش شغّالة.", "تشغيل") {
+            !on -> banner(L.t("مراقب الشاشة مطفي. الحماية مش شغّالة.", "Screen watcher is off. Protection is not working."), L.t("تشغيل", "Turn on")) {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
-            !n -> banner("الإشعارات ممنوعة.", "سماح") {
+            !n -> banner(L.t("الإشعارات ممنوعة.", "Notifications are blocked."), L.t("سماح", "Allow")) {
                 if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
             }
-            prefs.watchedPackages.isEmpty() -> banner("لسا ما اخترت وين كيوتكس.", "اختار") { show(Screen.SETTINGS) }
+            prefs.watchedPackages.isEmpty() -> banner(L.t("لسا ما اخترت وين كيوتكس.", "You have not picked Quotex yet."), L.t("اختار", "Choose")) { show(Screen.SETTINGS) }
             else -> alertCard.visibility = View.GONE
         }
 
@@ -401,16 +402,16 @@ class MainActivity : Activity() {
             val left = (hs.lockUntil - now) / 1000
             val tpHit = hs.reason == HourGuard.TP
             lockBadge.visibility = View.VISIBLE
-            lockBadge.text = "🔒 مقفول"
+            lockBadge.text = L.t("🔒 مقفول", "🔒 Locked")
             lockBadge.background = Ui.rounded(this, Ui.ORANGE, 12)
             heroCard.background = Ui.rounded(this, Ui.PANEL, 14, Ui.ORANGE)
-            hourTitle.text = (if (tpHit) "وصلت ربح الساعة" else "وصلت خسارة الساعة") + "، بيفتح ${clock(hs.lockUntil)}"
+            hourTitle.text = (if (tpHit) L.t("وصلت ربح الساعة", "Hour profit reached") else L.t("وصلت خسارة الساعة", "Hour loss reached")) + L.t("، بيفتح ${clock(hs.lockUntil)}", ", opens ${clock(hs.lockUntil)}")
             changeText.text = String.format(Locale.US, "%d:%02d", left / 60, left % 60)
             changeText.setTextColor(Ui.ORANGE)
         } else {
-            hourTitle.text = "الساعة ${clock(hStart)} - ${clock(HourGuard.nextHour(now, zone))}"
+            hourTitle.text = L.t("الساعة ${clock(hStart)} - ${clock(HourGuard.nextHour(now, zone))}", "Hour ${clock(hStart)} - ${clock(HourGuard.nextHour(now, zone))}")
             lockBadge.visibility = if (on) View.VISIBLE else View.GONE
-            lockBadge.text = "مفتوح"
+            lockBadge.text = L.t("مفتوح", "Open")
             lockBadge.background = Ui.rounded(this, Ui.GREEN, 12)
             heroCard.background = Ui.rounded(this, Ui.PANEL, 14)
             if (sameHour && !last.isNaN()) {
@@ -424,18 +425,18 @@ class MainActivity : Activity() {
         setMeter((ch / tp).coerceIn(0.0, 1.0).toFloat(), (-ch / sl).coerceIn(0.0, 1.0).toFloat())
 
         val t = prefs.lastTimerSeconds
-        tradeChip.text = "⏱ " + seconds(prefs.tradeSeconds) + if (t > 0) "" else " (يدوي)"
-        buttonsChip.text = if (prefs.buttonsFound) "✓ الأزرار" else "✕ الأزرار"
+        tradeChip.text = "⏱ " + seconds(prefs.tradeSeconds) + if (t > 0) "" else L.t(" (يدوي)", " (manual)")
+        buttonsChip.text = if (prefs.buttonsFound) L.t("✓ الأزرار", "✓ buttons") else L.t("✕ الأزرار", "✕ buttons")
         buttonsChip.setTextColor(if (prefs.buttonsFound) Ui.GREEN else Ui.MUTED)
 
         val day = HourLog.days(prefs.hourLog).firstOrNull { it.day == HourLog.dayOf(now, zone).first }
         if (day == null) {
             todayPct.text = "—"; todayPct.setTextColor(Ui.MUTED)
-            todaySub.text = "لسا ما في نتائج. اضغط للإحصائيات."
+            todaySub.text = L.t("لسا ما في نتائج. اضغط للإحصائيات.", "No results yet. Tap for statistics.")
         } else {
             todayPct.text = String.format(Locale.US, "%+.2f%%", day.pct)
             todayPct.setTextColor(if (day.pct > 0) Ui.GREEN else if (day.pct < 0) Ui.RED else Ui.TEXT)
-            todaySub.text = "صفقات ${day.trades}  ·  ساعات ${day.hours.size}  ·  أقفال ${day.locks}"
+            todaySub.text = L.t("صفقات ${day.trades}  ·  ساعات ${day.hours.size}  ·  أقفال ${day.locks}", "trades ${day.trades}  ·  hours ${day.hours.size}  ·  locks ${day.locks}")
         }
     }
 
@@ -460,69 +461,69 @@ class MainActivity : Activity() {
         val c = this
         val col = page()
 
-        val limits = Ui.card(c, "حدود كل ساعة")
-        limits.addView(label("نسبة الربح %"))
+        val limits = Ui.card(c, L.t("حدود كل ساعة", "Hourly limits"))
+        limits.addView(label(L.t("نسبة الربح %", "Profit %")))
         limits.addView(numberStepper(prefs.hourTpPct, 0.5, 0.5) { prefs.hourTpPct = it })
-        limits.addView(label("نسبة الخسارة %"))
+        limits.addView(label(L.t("نسبة الخسارة %", "Loss %")))
         limits.addView(numberStepper(prefs.hourSlPct, 0.5, 0.5) { prefs.hourSlPct = it })
-        limits.addView(Ui.text(c, "التغيير ما بيفك قفل شغّال هلأ.", 12f, Ui.MUTED).apply {
+        limits.addView(Ui.text(c, L.t("التغيير ما بيفك قفل شغّال هلأ.", "Changing this does not lift a lock that is on now."), 12f, Ui.MUTED).apply {
             setPadding(0, dp(c, 10), 0, 0)
         })
         col.addView(limits)
 
-        val where = Ui.card(c, "وين كيوتكس؟")
-        where.addView(Ui.text(c, "افتح كيوتكس، ارجع لهون، واختار اسمه:", 13f, Ui.MUTED))
+        val where = Ui.card(c, L.t("وين كيوتكس؟", "Where is Quotex?"))
+        where.addView(Ui.text(c, L.t("افتح كيوتكس، ارجع لهون، واختار اسمه:", "Open Quotex, come back here, and pick it:"), 13f, Ui.MUTED))
         appsBox = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         where.addView(appsBox)
         col.addView(where)
 
-        val perms = Ui.card(c, "الصلاحيات")
+        val perms = Ui.card(c, L.t("الصلاحيات", "Permissions"))
         serviceDot = Ui.dot(c); serviceText = Ui.text(c, "", 15f)
-        serviceLink = Ui.link(c, "تشغيل") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        serviceLink = Ui.link(c, L.t("تشغيل", "Turn on")) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         perms.addView(statusRow(serviceDot, serviceText, serviceLink))
         notifDot = Ui.dot(c); notifText = Ui.text(c, "", 15f)
-        notifLink = Ui.link(c, "سماح") {
+        notifLink = Ui.link(c, L.t("سماح", "Allow")) {
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         perms.addView(statusRow(notifDot, notifText, notifLink))
-        perms.addView(Ui.text(c, "تنبيه: الطبقة بتمنع الضغط بس. إذا طفيت مراقب الشاشة أو فتحت كيوتكس من جهاز تاني، القفل ما بيشتغل.", 12f, Ui.ORANGE).apply {
+        perms.addView(Ui.text(c, L.t("تنبيه: الطبقة بتمنع الضغط بس. إذا طفيت مراقب الشاشة أو فتحت كيوتكس من جهاز تاني، القفل ما بيشتغل.", "Note: the glass only blocks taps. If you turn off the screen watcher or open Quotex on another device, the lock does not work."), 12f, Ui.ORANGE).apply {
             setPadding(0, dp(c, 10), 0, 0)
         })
         col.addView(perms)
 
-        val upd = Ui.card(c, "التحديث")
-        upd.addView(Ui.text(c, "النسخة الحالية ${versionName()}", 14f))
-        upd.addView(Ui.outline(c, "دوّر على تحديث", Ui.BLUE) { checkUpdate(manual = true) })
+        val upd = Ui.card(c, L.t("التحديث", "Update"))
+        upd.addView(Ui.text(c, L.t("النسخة الحالية ${versionName()}", "Current version ${versionName()}"), 14f))
+        upd.addView(Ui.outline(c, L.t("دوّر على تحديث", "Check for update"), Ui.BLUE) { checkUpdate(manual = true) })
         col.addView(upd)
 
-        advanced = Ui.card(c, "فحص").apply { visibility = View.GONE }
-        val toggle = Ui.link(c, "إظهار الفحص ▾") {}
+        advanced = Ui.card(c, L.t("فحص", "Diagnostics")).apply { visibility = View.GONE }
+        val toggle = Ui.link(c, L.t("إظهار الفحص ▾", "Show diagnostics ▾")) {}
         toggle.setOnClickListener {
             val showIt = advanced.visibility != View.VISIBLE
             advanced.visibility = if (showIt) View.VISIBLE else View.GONE
-            toggle.text = if (showIt) "إخفاء الفحص ▴" else "إظهار الفحص ▾"
+            toggle.text = if (showIt) L.t("إخفاء الفحص ▴", "Hide diagnostics ▴") else L.t("إظهار الفحص ▾", "Show diagnostics ▾")
         }
         toggle.setPadding(dp(c, 4), dp(c, 16), 0, 0)
         col.addView(toggle)
-        advanced.addView(Ui.outline(c, "جرّب الإشعار") {
-            if (!Notifier.canNotify(this)) toast("لازم تسمح بالإشعارات أول")
-            Notifier.show(this, "تجربة", "إذا شفت هالرسالة، الإشعارات شغالة.")
+        advanced.addView(Ui.outline(c, L.t("جرّب الإشعار", "Test notification")) {
+            if (!Notifier.canNotify(this)) toast(L.t("لازم تسمح بالإشعارات أول", "Allow notifications first"))
+            Notifier.show(this, L.t("تجربة", "Test"), L.t("إذا شفت هالرسالة، الإشعارات شغالة.", "If you see this, notifications work."))
         })
-        advanced.addView(Ui.outline(c, "مسح التطبيقات المختارة", Ui.RED) {
+        advanced.addView(Ui.outline(c, L.t("مسح التطبيقات المختارة", "Clear chosen apps"), Ui.RED) {
             prefs.watchedPackages = emptySet()
             shownRecent = "\u0000"
-            toast("انمسحوا")
+            toast(L.t("انمسحوا", "Cleared"))
         })
-        advanced.addView(label("كلمات بتدل على كيوتكس:"))
+        advanced.addView(label(L.t("كلمات بتدل على كيوتكس:", "Words that identify Quotex:")))
         pkgInput = field(prefs.packageKeyword)
         advanced.addView(pkgInput)
-        advanced.addView(Ui.outline(c, "حفظ الكلمات", Ui.BLUE) {
+        advanced.addView(Ui.outline(c, L.t("حفظ الكلمات", "Save words"), Ui.BLUE) {
             prefs.packageKeyword = pkgInput.text.toString()
-            toast("انحفظ")
+            toast(L.t("انحفظ", "Saved"))
         })
-        advanced.addView(label("الأرقام اللي شافها (الأعلى هو الرصيد):"))
+        advanced.addView(label(L.t("الأرقام اللي شافها (الأعلى هو الرصيد):", "Numbers seen (top one is the balance):")))
         debugInfo = Ui.text(c, "", 13f); advanced.addView(debugInfo)
-        advanced.addView(label("شو شاف بالشاشة:"))
+        advanced.addView(label(L.t("شو شاف بالشاشة:", "What it saw on screen:")))
         diagInfo = Ui.text(c, "", 12f, Ui.MUTED); advanced.addView(diagInfo)
         col.addView(advanced)
         return col
@@ -530,14 +531,14 @@ class MainActivity : Activity() {
 
     private fun refreshSettings(on: Boolean) {
         Ui.setDot(serviceDot, on)
-        serviceText.text = if (on) "مراقب الشاشة شغّال" else "مراقب الشاشة مطفي"
+        serviceText.text = if (on) L.t("مراقب الشاشة شغّال", "Screen watcher on") else L.t("مراقب الشاشة مطفي", "Screen watcher off")
         serviceLink.visibility = if (on) View.GONE else View.VISIBLE
         val n = Notifier.canNotify(this)
         Ui.setDot(notifDot, n)
-        notifText.text = if (n) "الإشعارات مسموحة" else "الإشعارات ممنوعة"
+        notifText.text = if (n) L.t("الإشعارات مسموحة", "Notifications allowed") else L.t("الإشعارات ممنوعة", "Notifications blocked")
         notifLink.visibility = if (n) View.GONE else View.VISIBLE
-        debugInfo.text = prefs.lastCandidates.ifEmpty { "لسا ولا شي. افتح كيوتكس." }
-        diagInfo.text = prefs.lastDiagnostics.ifEmpty { "لسا ما شاف شاشة كيوتكس." }
+        debugInfo.text = prefs.lastCandidates.ifEmpty { L.t("لسا ولا شي. افتح كيوتكس.", "Nothing yet. Open Quotex.") }
+        diagInfo.text = prefs.lastDiagnostics.ifEmpty { L.t("لسا ما شاف شاشة كيوتكس.", "Has not seen the Quotex screen yet.") }
         refreshApps()
     }
 
@@ -561,9 +562,9 @@ class MainActivity : Activity() {
         val locked = HourGuard.isLocked(prefs.hourState, now)
         Ui.setDot(chipDot, on && !locked)
         chipText.text = when {
-            !on -> "مطفي"
-            locked -> "مقفول"
-            else -> "شغّال"
+            !on -> L.t("مطفي", "Off")
+            locked -> L.t("مقفول", "Locked")
+            else -> L.t("شغّال", "On")
         }
         when (screen) {
             Screen.HOME -> refreshHome(on, now, zone)
@@ -586,7 +587,7 @@ class MainActivity : Activity() {
                 }
                 try { if (confirm != null) startActivity(confirm) else updateFailed("") } catch (e: Exception) { updateFailed(e.message ?: "") }
             }
-            PackageInstaller.STATUS_SUCCESS -> updateText.text = "تم التحديث ✓"
+            PackageInstaller.STATUS_SUCCESS -> updateText.text = L.t("تم التحديث ✓", "Updated ✓")
             else -> updateFailed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "")
         }
     }
@@ -596,8 +597,8 @@ class MainActivity : Activity() {
         updating = false
         show(Screen.HOME)
         updateCard.visibility = View.VISIBLE
-        updateText.text = "التحديث من جوّا التطبيق ما زبط. اضغط الزر لتنزّله من المتصفح وركّبه.\n$msg".trim()
-        updateButton.text = "نزّل من المتصفح"
+        updateText.text = L.t("التحديث من جوّا التطبيق ما زبط. اضغط الزر لتنزّله من المتصفح وركّبه.\n$msg", "In-app update failed. Tap the button to download it in the browser and install.\n$msg").trim()
+        updateButton.text = L.t("نزّل من المتصفح", "Download in browser")
         updateButton.visibility = View.VISIBLE
         updateButton.setOnClickListener {
             startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.RELEASE_PAGE)))
@@ -611,14 +612,14 @@ class MainActivity : Activity() {
                 val mine = Updater.installedCode(this)
                 if (r != null && r.versionCode > mine) {
                     latest = r
-                    updateText.text = "في نسخة جديدة. اضغط حدّث، والإعدادات والسجل بيضلوا زي ما هم."
-                    updateButton.text = "حدّث هلأ"
+                    updateText.text = L.t("في نسخة جديدة. اضغط حدّث، والإعدادات والسجل بيضلوا زي ما هم.", "A new version is out. Tap Update; your settings and records stay.")
+                    updateButton.text = L.t("حدّث هلأ", "Update now")
                     updateButton.setOnClickListener { startUpdate() }
                     updateButton.visibility = View.VISIBLE
                     updateCard.visibility = View.VISIBLE
                     if (manual) show(Screen.HOME)
                 } else if (manual) {
-                    toast(if (r == null) "ما قدرت أفحص. تأكد من الإنترنت." else "عندك آخر نسخة")
+                    toast(if (r == null) L.t("ما قدرت أفحص. تأكد من الإنترنت.", "Could not check. Check your internet.") else L.t("عندك آخر نسخة", "You have the latest version"))
                 }
             }
         }.start()
@@ -628,13 +629,13 @@ class MainActivity : Activity() {
         val r = latest ?: return
         if (updating) return
         if (!packageManager.canRequestPackageInstalls()) {
-            toast("اسمح لحارس التداول يركّب تحديثات، وارجع اضغط حدّث")
+            toast(L.t("اسمح لحارس التداول يركّب تحديثات، وارجع اضغط حدّث", "Allow Trade Guard to install updates, then tap Update again"))
             startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
             return
         }
         updating = true
         updateButton.visibility = View.GONE
-        updateText.text = "عم نزّل التحديث..."
+        updateText.text = L.t("عم نزّل التحديث...", "Downloading update...")
         Thread {
             try {
                 val apk = Updater.download(this, r)
@@ -642,8 +643,8 @@ class MainActivity : Activity() {
                     try {
                         Updater.install(this, apk)
                         updating = false
-                        updateText.text = "اضغط تحديث بالشاشة اللي طلعت. إذا علّق، طفّي فحص حماية جوجل وجرّب كمان مرة."
-                        updateButton.text = "ركّب كمان مرة"
+                        updateText.text = L.t("اضغط تحديث بالشاشة اللي طلعت. إذا علّق، طفّي فحص حماية جوجل وجرّب كمان مرة.", "Tap Update on the screen that opened. If it hangs, turn off Play Protect scanning and try again.")
+                        updateButton.text = L.t("ركّب كمان مرة", "Install again")
                         updateButton.setOnClickListener { Updater.install(this, apk) }
                         updateButton.visibility = View.VISIBLE
                     } catch (e: Exception) {
@@ -666,7 +667,7 @@ class MainActivity : Activity() {
         val watched = prefs.watchedPackages
         val lines = prefs.recentApps.lines().filter { it.contains('|') }
         if (lines.isEmpty()) {
-            appsBox.addView(Ui.text(this, "لسا ما في تطبيقات. افتح كيوتكس أول.", 13f, Ui.MUTED).apply {
+            appsBox.addView(Ui.text(this, L.t("لسا ما في تطبيقات. افتح كيوتكس أول.", "No apps yet. Open Quotex first."), 13f, Ui.MUTED).apply {
                 setPadding(0, dp(this@MainActivity, 8), 0, 0)
             })
         }
@@ -676,7 +677,7 @@ class MainActivity : Activity() {
             val on = pkg in watched
             val b = Ui.outline(this, if (on) "✓  $name" else name, if (on) Ui.GREEN else Ui.TEXT) {
                 prefs.watchedPackages = if (on) watched - pkg else watched + pkg
-                toast(if (on) "شلته" else "تمام، رح راقب $name")
+                toast(if (on) L.t("شلته", "Removed") else L.t("تمام، رح راقب $name", "OK, watching $name"))
             }
             if (on) b.background = Ui.ripple(this, Ui.rounded(this, Ui.FIELD, 8, Ui.GREEN))
             appsBox.addView(b)
@@ -764,9 +765,9 @@ class MainActivity : Activity() {
     }
 
     private fun seconds(s: Int) = when {
-        s % 3600 == 0 -> "${s / 3600} ساعة"
-        s % 60 == 0 -> "${s / 60} دقيقة"
-        else -> "$s ثانية"
+        s % 3600 == 0 -> L.t("${s / 3600} ساعة", "${s / 3600} h")
+        s % 60 == 0 -> L.t("${s / 60} دقيقة", "${s / 60} min")
+        else -> L.t("$s ثانية", "$s sec")
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
