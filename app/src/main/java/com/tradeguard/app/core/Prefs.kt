@@ -77,6 +77,75 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_CANDS, "") ?: ""
         set(v) = sp.edit().putString(KEY_CANDS, v).apply()
 
+    // ---- Glass layer (feature 2) ----
+
+    /** Hourly stop: lock Quotex until the next full hour after +tp% or -sl% in the current hour. */
+    var hourLockEnabled: Boolean
+        get() = sp.getBoolean("hour_lock_on", true)
+        set(v) = sp.edit().putBoolean("hour_lock_on", v).apply()
+
+    var hourTpPct: Double
+        get() = getDouble("hour_tp_pct", 7.0)
+        set(v) = putDouble("hour_tp_pct", v.coerceIn(0.5, 100.0))
+
+    var hourSlPct: Double
+        get() = getDouble("hour_sl_pct", 3.0)
+        set(v) = putDouble("hour_sl_pct", v.coerceIn(0.5, 100.0))
+
+    /** One press per trade: glass over Buy/Sell for the trade time after each press. */
+    var pressLockEnabled: Boolean
+        get() = sp.getBoolean("press_lock_on", true)
+        set(v) = sp.edit().putBoolean("press_lock_on", v).apply()
+
+    /** Read the trade time from the Quotex Timer field; otherwise use [manualTradeSeconds]. */
+    var useScreenTimer: Boolean
+        get() = sp.getBoolean("use_screen_timer", true)
+        set(v) = sp.edit().putBoolean("use_screen_timer", v).apply()
+
+    var manualTradeSeconds: Int
+        get() = sp.getInt("manual_trade_sec", 5)
+        set(v) = sp.edit().putInt("manual_trade_sec", v.coerceIn(1, 4 * 3600)).apply()
+
+    /** Words on the Buy/Sell buttons (comma separated). */
+    var buttonWords: String
+        get() = sp.getString("button_words", null) ?: com.tradeguard.app.guard.TradeScreen.DEFAULT_BUTTON_WORDS
+        set(v) = sp.edit().putString("button_words", v.trim().ifEmpty { com.tradeguard.app.guard.TradeScreen.DEFAULT_BUTTON_WORDS }).apply()
+
+    /** Last trade time read from the screen (seconds), 0 = never seen. */
+    var lastTimerSeconds: Int
+        get() = sp.getInt("last_timer_sec", 0)
+        set(v) = sp.edit().putInt("last_timer_sec", v).apply()
+
+    /** Whether the Buy/Sell buttons were found on the last Quotex screen. */
+    var buttonsFound: Boolean
+        get() = sp.getBoolean("buttons_found", false)
+        set(v) = sp.edit().putBoolean("buttons_found", v).apply()
+
+    val tradeSeconds: Int
+        get() = if (useScreenTimer && lastTimerSeconds > 0) lastTimerSeconds else manualTradeSeconds
+
+    /** Wall-clock time of the last trade press, and its length, to know when no trade is open. */
+    var lastTradeAt: Long
+        get() = sp.getLong("last_trade_at", 0L)
+        set(v) = sp.edit().putLong("last_trade_at", v).apply()
+
+    var lastTradeLenSec: Int
+        get() = sp.getInt("last_trade_len", 0)
+        set(v) = sp.edit().putInt("last_trade_len", v).apply()
+
+    var hourState: com.tradeguard.app.guard.HourGuard.State
+        get() = com.tradeguard.app.guard.HourGuard.State(
+            hourStart = sp.getLong("hg_start", 0L),
+            baseline = getDouble("hg_base", Double.NaN),
+            lockUntil = sp.getLong("hg_until", 0L),
+            reason = sp.getString("hg_reason", "") ?: "",
+        )
+        set(v) {
+            sp.edit().putLong("hg_start", v.hourStart).putLong("hg_until", v.lockUntil)
+                .putString("hg_reason", v.reason).apply()
+            putDouble("hg_base", v.baseline)
+        }
+
     private fun getDouble(k: String, def: Double): Double =
         if (sp.contains(k)) java.lang.Double.longBitsToDouble(sp.getLong(k, 0L)) else def
 

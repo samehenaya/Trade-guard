@@ -20,6 +20,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.tradeguard.app.core.Prefs
+import com.tradeguard.app.guard.HourGuard
 import com.tradeguard.app.profit.Notifier
 import com.tradeguard.app.ui.Ui
 import com.tradeguard.app.ui.Ui.dp
@@ -55,6 +56,11 @@ class MainActivity : Activity() {
     private lateinit var debugInfo: TextView
     private lateinit var diagInfo: TextView
     private var shownRecent = "\u0000"
+    private lateinit var glassStatus: TextView
+    private lateinit var hourToggle: TextView
+    private lateinit var pressToggle: TextView
+    private lateinit var timerToggle: TextView
+    private lateinit var timerInfo: TextView
 
     private val refresher = object : Runnable {
         override fun run() {
@@ -165,6 +171,44 @@ class MainActivity : Activity() {
             setPadding(0, dp(c, 8), 0, 0)
         })
         col.addView(targetCard)
+
+        // ---- Glass layer ----
+        val glass = Ui.card(c, "الطبقة الزجاجية")
+        glassStatus = Ui.text(c, "", 15f, bold = true)
+        glass.addView(glassStatus)
+
+        glass.addView(label("قفل الساعة: إذا ربحت أو خسرت هالنسبة بالساعة، بيتسكّر كيوتكس لبداية الساعة الجاية."))
+        hourToggle = Ui.outline(c, "") {
+            if (prefs.hourLockEnabled && HourGuard.isLocked(prefs.hourState, System.currentTimeMillis())) {
+                toast("القفل شغّال هلأ، ما بتقدر تطفيه لحد ما يخلص")
+            } else prefs.hourLockEnabled = !prefs.hourLockEnabled
+            refresh()
+        }
+        glass.addView(hourToggle)
+        glass.addView(label("ربح الساعة %"))
+        glass.addView(numberStepper(prefs.hourTpPct, 0.5, 1.0) { prefs.hourTpPct = it })
+        glass.addView(label("خسارة الساعة %"))
+        glass.addView(numberStepper(prefs.hourSlPct, 0.5, 1.0) { prefs.hourSlPct = it })
+
+        glass.addView(label("ضغطة وحدة لكل صفقة: بعد ما تضغط شراء أو بيع، الأزرار بتتسكّر لحد ما يخلص وقت الصفقة."))
+        pressToggle = Ui.outline(c, "") {
+            prefs.pressLockEnabled = !prefs.pressLockEnabled
+            refresh()
+        }
+        glass.addView(pressToggle)
+        timerToggle = Ui.outline(c, "") {
+            prefs.useScreenTimer = !prefs.useScreenTimer
+            refresh()
+        }
+        glass.addView(timerToggle)
+        glass.addView(label("وقت الصفقة اليدوي بالثواني (إذا ما قدر يقرأه):"))
+        glass.addView(numberStepper(prefs.manualTradeSeconds.toDouble(), 1.0, 1.0) { prefs.manualTradeSeconds = it.toInt() })
+        timerInfo = Ui.text(c, "", 13f, Ui.MUTED).apply { setPadding(0, dp(c, 8), 0, 0) }
+        glass.addView(timerInfo)
+        glass.addView(Ui.text(c, "تنبيه: الطبقة بتمنع الضغط بس. إذا طفيت مراقب الشاشة من الإعدادات أو فتحت كيوتكس من جهاز تاني، القفل ما بيشتغل.", 12f, Ui.ORANGE).apply {
+            setPadding(0, dp(c, 10), 0, 0)
+        })
+        col.addView(glass)
 
         // ---- Permissions ----
         val perms = Ui.card(c, "الصلاحيات")
@@ -294,9 +338,87 @@ class MainActivity : Activity() {
             else -> "الجلسة شغّالة. بنبّهك لما توصل الهدف."
         }
 
+        refreshGlass()
+
         debugInfo.text = prefs.lastCandidates.ifEmpty { "لسا ولا شي. افتح كيوتكس." }
         diagInfo.text = prefs.lastDiagnostics.ifEmpty { "لسا ما شاف شاشة كيوتكس." }
         refreshApps()
+    }
+
+    private fun refreshGlass() {
+        val now = System.currentTimeMillis()
+        val hs = prefs.hourState
+        val last = prefs.lastBalance
+        val sameHour = hs.hourStart == HourGuard.hourStart(now, java.time.ZoneId.systemDefault())
+        glassStatus.text = when {
+            !prefs.hourLockEnabled -> "قفل الساعة مطفي"
+            HourGuard.isLocked(hs, now) -> {
+                val left = (hs.lockUntil - now) / 1000
+                val why = if (hs.reason == HourGuard.TP) "وصلت هدف الساعة" else "وصلت حد الخسارة"
+                "$why. مقفول لحد ${ScreenWatcherService.clock(hs.lockUntil)} (باقي ${String.format(Locale.US, "%d:%02d", left / 60, left % 60)})"
+            }
+            !sameHour || hs.baseline.isNaN() -> "هالساعة لسا ما بلّشت. افتح كيوتكس ليقرأ الرصيد."
+            else -> {
+                val ch = if (last.isNaN()) 0.0 else HourGuard.changePct(hs, last)
+                "هالساعة بلّشت من ${money(hs.baseline)}. التغيير ${String.format(Locale.US, "%+.1f", ch)}%"
+            }
+        }
+        glassStatus.setTextColor(if (HourGuard.isLocked(hs, now) && prefs.hourLockEnabled) Ui.ORANGE else Ui.TEXT)
+        setToggle(hourToggle, prefs.hourLockEnabled, "قفل الساعة")
+        setToggle(pressToggle, prefs.pressLockEnabled, "ضغطة وحدة لكل صفقة")
+        setToggle(timerToggle, prefs.useScreenTimer, "اقرأ وقت الصفقة من كيوتكس")
+        val t = prefs.lastTimerSeconds
+        timerInfo.text = buildString {
+            append(if (t > 0) "الوقت اللي قرأه من كيوتكس: ${seconds(t)}" else "لسا ما قرأ وقت الصفقة من كيوتكس.")
+            append('\n').append("الوقت المستعمل هلأ: ${seconds(prefs.tradeSeconds)}")
+            append('\n').append(if (prefs.buttonsFound) "لقى أزرار الشراء والبيع ✓" else "ما لقى الأزرار، بيغطي تحت الشاشة.")
+        }
+    }
+
+    private fun seconds(s: Int) = when {
+        s % 3600 == 0 -> "${s / 3600} ساعة"
+        s % 60 == 0 -> "${s / 60} دقيقة"
+        else -> "$s ثانية"
+    }
+
+    private fun setToggle(v: TextView, on: Boolean, name: String) {
+        v.text = if (on) "✓  $name: شغّال" else "$name: مطفي"
+        v.setTextColor(if (on) Ui.GREEN else Ui.MUTED)
+        v.background = Ui.ripple(this, Ui.rounded(this, Ui.FIELD, 8, if (on) Ui.GREEN else Ui.STROKE))
+    }
+
+    /** − value + box for small numbers (percent, seconds). */
+    private fun numberStepper(start: Double, step: Double, min: Double, onChange: (Double) -> Unit): LinearLayout {
+        val box = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.rounded(this@MainActivity, Ui.FIELD, 8, Ui.STROKE)
+            setPadding(dp(this@MainActivity, 10), dp(this@MainActivity, 4), dp(this@MainActivity, 10), dp(this@MainActivity, 4))
+        }
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(trim(start))
+            textSize = 18f
+            setTextColor(Ui.TEXT)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = null
+            addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) {
+                    val v = s.toString().replace(',', '.').toDoubleOrNull()
+                    if (v != null && v >= min) onChange(v)
+                }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
+            })
+        }
+        fun bump(dir: Int) {
+            val cur = input.text.toString().replace(',', '.').toDoubleOrNull() ?: start
+            input.setText(trim((cur + dir * step).coerceAtLeast(min)))
+        }
+        box.addView(Ui.roundIcon(this, "−") { bump(-1) })
+        box.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(Ui.roundIcon(this, "+") { bump(+1) })
+        return box
     }
 
     private fun setBar(frac: Float) {

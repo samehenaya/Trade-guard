@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">حارس التداول</string>
     <string name="service_label">حارس التداول - مراقب الشاشة</string>
-    <string name="service_description">يقرأ رقم الرصيد من شاشة كيوتكس فقط، وينبهك لما توصل هدف الربح. لا يضغط ولا يفتح صفقات أبداً.</string>
+    <string name="service_description">يقرأ شاشة كيوتكس: الرصيد ووقت الصفقة وأزرار الشراء والبيع. بينبهك لما توصل هدف الربح، وبيحط طبقة زجاجية بتمنع الضغط وقت القفل. ما بيضغط ولا بيفتح صفقات أبداً.</string>
 </resources>

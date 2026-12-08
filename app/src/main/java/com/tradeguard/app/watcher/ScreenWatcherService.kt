@@ -2,17 +2,29 @@ package com.tradeguard.app.watcher
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.tradeguard.app.core.Prefs
+import com.tradeguard.app.guard.GlassOverlay
+import com.tradeguard.app.guard.HourGuard
+import com.tradeguard.app.guard.TradeScreen
 import com.tradeguard.app.profit.Notifier
 import com.tradeguard.app.profit.ProfitLogic
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Read-only Screen Watcher. It reads text from the Quotex screen and never clicks, types or trades.
- * Feature 1: profit-target alert. Later features (glass layer, rating bar) will hook in here.
+ * Screen Watcher. It reads text from the Quotex screen and never clicks, types or trades.
+ * Feature 1: profit-target alert.
+ * Feature 2: glass layer. See-through windows that swallow touches over Quotex:
+ *   - hourly stop (+tp% / -sl% from the hour's start balance) locks the whole Quotex screen until the next hour,
+ *   - after a Buy/Sell press the buttons are covered for the trade time (one press per trade).
+ *   The glass only blocks. It never presses anything.
  *
  * How it finds Quotex:
  *  - a package the user marked as Quotex in the app, or
@@ -26,9 +38,26 @@ class ScreenWatcherService : AccessibilityService() {
     private var pendingValue: Double? = null
     private val probed = HashSet<String>()
 
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var overlay: GlassOverlay
+    private var quotexPkg: String? = null
+    private var buttons: Rect? = null
+    private var pressUntil = 0L      // elapsedRealtime
+    private var lastPressAt = 0L     // elapsedRealtime
+    private var ticking = false
+    private val tickRunnable = Runnable { tick() }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         Notifier.ensureChannel(this)
+        overlay = GlassOverlay(this)
+        ensureTicking()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tickRunnable)
+        if (::overlay.isInitialized) overlay.hideAll()
+        super.onDestroy()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -43,6 +72,11 @@ class ScreenWatcherService : AccessibilityService() {
 
         val isBrowser = isBrowser(pkg)
         var watched = pkg in prefs.watchedPackages || keywords.any { pkg.lowercase().contains(it) }
+
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            if (watched || pkg == quotexPkg) onClick(prefs, event)
+            return
+        }
 
         val now = SystemClock.elapsedRealtime()
         if (!watched && !isBrowser) {
@@ -65,14 +99,25 @@ class ScreenWatcherService : AccessibilityService() {
         val scan = Scan()
         collect(root, scan, 0)
         if (isBrowser && !watched && !scan.mentionsKeyword(keywords)) return
+        quotexPkg = pkg
 
         val screenHeight = resources.displayMetrics.heightPixels
+        val words = TradeScreen.words(prefs.buttonWords)
+        val box = TradeScreen.findButtons(scan.texts, screenHeight, words)
+        if (box != null) buttons = Rect(box.left, box.top, box.right, box.bottom)
+        prefs.buttonsFound = box != null
+        TradeScreen.findTimerSeconds(scan.texts, screenHeight, box)?.let {
+            if (it != prefs.lastTimerSeconds) prefs.lastTimerSeconds = it
+        }
         val topLimit = (screenHeight * prefs.topRegionFraction).toInt()
         prefs.lastDiagnostics = buildString {
             append("التطبيق: ").append(pkg).append('\n')
             append("عدد العناصر: ").append(scan.nodes).append("، فيها نص: ").append(scan.texts.size).append('\n')
-            val topTexts = scan.texts.filter { it.second in 0..topLimit }.take(10).map { it.first.take(24) }
-            append("نصوص فوق الشاشة: ").append(if (topTexts.isEmpty()) "ولا شي" else topTexts.joinToString(" | "))
+            val topTexts = scan.texts.filter { it.top in 0..topLimit }.take(10).map { it.text.take(24) }
+            append("نصوص فوق الشاشة: ").append(if (topTexts.isEmpty()) "ولا شي" else topTexts.joinToString(" | ")).append('\n')
+            val low = scan.texts.filter { it.top >= screenHeight / 2 }.take(14).map { it.text.take(16) }
+            append("نصوص تحت: ").append(if (low.isEmpty()) "ولا شي" else low.joinToString(" | ")).append('\n')
+            append("أزرار الشراء والبيع: ").append(if (box != null) "لقيتهم" else "ما لقيتهم")
         }
         prefs.lastCandidates = scan.candidates.sortedBy { it.top }.take(6)
             .joinToString("\n") { "${it.raw}  (ارتفاع ${it.top})" }
@@ -101,6 +146,7 @@ class ScreenWatcherService : AccessibilityService() {
         val previous = prefs.lastBalance
         prefs.lastBalance = balance
         prefs.lastSeenAt = System.currentTimeMillis()
+        glassOnBalance(prefs, previous, balance)
         if (!prefs.sessionActive) return
         if (balance == previous && !prefs.baseline.isNaN()) return
 
@@ -135,12 +181,128 @@ class ScreenWatcherService : AccessibilityService() {
         }
     }
 
+    // ---------------- Glass layer ----------------
+
+    /** A click on a Buy/Sell button inside Quotex (the user's own press). */
+    private fun onClick(prefs: Prefs, event: AccessibilityEvent) {
+        val words = TradeScreen.words(prefs.buttonWords)
+        val texts = ArrayList<String>()
+        event.text?.forEach { if (it != null) texts.add(it.toString()) }
+        event.contentDescription?.let { texts.add(it.toString()) }
+        val src = try { event.source } catch (e: Exception) { null }
+        src?.text?.let { texts.add(it.toString()) }
+        src?.contentDescription?.let { texts.add(it.toString()) }
+        var hit = texts.any { TradeScreen.isButtonText(it, words) }
+        if (!hit && src != null) {
+            val r = Rect(); src.getBoundsInScreen(r)
+            val b = buttons
+            hit = b != null && !r.isEmpty && Rect.intersects(r, b) && r.height() < b.height() * 2
+        }
+        if (hit) startPressLock(prefs)
+    }
+
+    private fun startPressLock(prefs: Prefs) {
+        val now = SystemClock.elapsedRealtime()
+        if (now < pressUntil) return
+        val sec = prefs.tradeSeconds
+        pressUntil = now + sec * 1000L
+        lastPressAt = now
+        prefs.lastTradeAt = System.currentTimeMillis()
+        prefs.lastTradeLenSec = sec
+        ensureTicking()
+    }
+
+    private fun glassOnBalance(prefs: Prefs, previous: Double, balance: Double) {
+        // On Quotex the stake leaves the balance when a trade opens: a drop = a trade was opened
+        // (also catches presses the click event missed).
+        if (!previous.isNaN() && balance < previous - 0.009 &&
+            (previous - balance) / previous <= prefs.jumpResetFraction &&
+            SystemClock.elapsedRealtime() - lastPressAt > 3000
+        ) startPressLock(prefs)
+
+        var state = prefs.hourState
+        if (!previous.isNaN() && previous > 0 && kotlin.math.abs(balance - previous) / previous > prefs.jumpResetFraction) {
+            state = state.copy(baseline = Double.NaN)   // account switched: new hour baseline
+        }
+        if (!prefs.hourLockEnabled) { if (state != prefs.hourState) prefs.hourState = state; return }
+
+        val now = System.currentTimeMillis()
+        val settled = now >= prefs.lastTradeAt + prefs.lastTradeLenSec * 1000L + SETTLE_GRACE_MS
+        val (next, ev) = HourGuard.evaluate(state, balance, now, ZoneId.systemDefault(), prefs.hourTpPct, prefs.hourSlPct, settled)
+        if (next != prefs.hourState) prefs.hourState = next
+        when (ev) {
+            is HourGuard.Event.TakeProfit -> {
+                Notifier.show(this, "وصلت هدف الساعة", "ربحت ${pct(ev.pct)} بهالساعة. كيوتكس مقفول لحد الساعة ${clock(ev.until)}.")
+                ensureTicking()
+            }
+            is HourGuard.Event.StopLoss -> {
+                Notifier.show(this, "وصلت حد الخسارة", "خسرت ${pct(-ev.pct)} بهالساعة. كيوتكس مقفول لحد الساعة ${clock(ev.until)}. ارتاح شوي.")
+                ensureTicking()
+            }
+            else -> Unit
+        }
+    }
+
+    private fun ensureTicking() {
+        if (ticking || !::overlay.isInitialized) return
+        ticking = true
+        handler.post(tickRunnable)
+    }
+
+    private fun tick() {
+        ticking = false
+        val prefs = Prefs(this)
+        val now = System.currentTimeMillis()
+        val hs = prefs.hourState
+        val hourLocked = prefs.hourLockEnabled && HourGuard.isLocked(hs, now)
+        val pressLeft = pressUntil - SystemClock.elapsedRealtime()
+        val pressActive = prefs.pressLockEnabled && pressLeft > 0
+        if (!hourLocked && !pressActive) {
+            overlay.hideAll()
+            return
+        }
+        val front = quotexInFront(prefs)
+        if (hourLocked && front) {
+            val left = (hs.lockUntil - now) / 1000
+            val tp = hs.reason == HourGuard.TP
+            val change = if (prefs.lastBalance.isNaN()) 0.0 else HourGuard.changePct(hs, prefs.lastBalance)
+            overlay.showLock(
+                title = if (tp) "وصلت هدف الساعة ${pct(change)}" else "وصلت حد الخسارة ${pct(-change)}",
+                body = "كيوتكس مقفول لحد الساعة ${clock(hs.lockUntil)}\nباقي ${String.format(Locale.US, "%d:%02d", left / 60, left % 60)}",
+                titleColor = if (tp) com.tradeguard.app.ui.Ui.GREEN else com.tradeguard.app.ui.Ui.RED,
+                onLeave = { performGlobalAction(GLOBAL_ACTION_HOME) },
+            )
+        } else overlay.hideLock()
+
+        if (pressActive && front && !hourLocked) {
+            val sec = (pressLeft + 999) / 1000
+            overlay.showPress(pressArea(), "استنى $sec ث ⏳")
+        } else overlay.hidePress()
+
+        ticking = true
+        handler.postDelayed(tickRunnable, TICK_MS)
+    }
+
+    private fun quotexInFront(prefs: Prefs): Boolean {
+        val pkg = try { rootInActiveWindow?.packageName?.toString() } catch (e: Exception) { null } ?: return false
+        if (pkg == packageName) return false
+        return pkg == quotexPkg || pkg in prefs.watchedPackages
+    }
+
+    private fun pressArea(): Rect {
+        val dm = resources.displayMetrics
+        val pad = (8 * dm.density).toInt()
+        val b = buttons
+        return if (b != null) Rect(b.left - pad, b.top - pad, b.right + pad, b.bottom + pad)
+        else Rect(0, (dm.heightPixels * 0.72).toInt(), dm.widthPixels, dm.heightPixels)
+    }
+
     private class Scan {
         var nodes = 0
-        val texts = ArrayList<Pair<String, Int>>()
+        val texts = ArrayList<TradeScreen.Item>()
         val candidates = ArrayList<BalanceParser.Candidate>()
         fun mentionsKeyword(keywords: List<String>) =
-            texts.any { (t, _) -> keywords.any { t.lowercase().contains(it) } }
+            texts.any { t -> keywords.any { t.text.lowercase().contains(it) } }
     }
 
     private fun collect(node: AccessibilityNodeInfo?, scan: Scan, depth: Int) {
@@ -152,7 +314,7 @@ class ScreenWatcherService : AccessibilityService() {
             if (text.isNullOrBlank()) continue
             if (top < 0) { node.getBoundsInScreen(rect); top = rect.top }
             val s = text.toString().trim()
-            scan.texts.add(s to top)
+            scan.texts.add(TradeScreen.Item(s, rect.left, rect.top, rect.right, rect.bottom))
             val money = BalanceParser.parseMoney(s)
             val plain = if (money == null) BalanceParser.parsePlain(s) else null
             val value = money ?: plain ?: continue
@@ -171,6 +333,9 @@ class ScreenWatcherService : AccessibilityService() {
 
     companion object {
         private const val SCAN_INTERVAL_MS = 700L
+        private const val TICK_MS = 250L
+        /** Wait this long after a trade should have closed before trusting the balance. */
+        private const val SETTLE_GRACE_MS = 4000L
         private const val MAX_DEPTH = 80
         private const val MAX_NODES = 5000
 
@@ -186,5 +351,10 @@ class ScreenWatcherService : AccessibilityService() {
         fun isBrowser(pkg: String) = pkg in BROWSERS || pkg.startsWith("org.chromium.webapk")
 
         fun money(v: Double): String = String.format(Locale.US, "%.2f$", v)
+
+        fun pct(v: Double): String = String.format(Locale.US, "%.1f%%", v)
+
+        fun clock(ms: Long): String =
+            Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
     }
 }

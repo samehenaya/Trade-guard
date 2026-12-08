@@ -8,7 +8,17 @@ Feature 1 (done): profit-target alert. An Accessibility Service reads the Quotex
 (read-only) and sends a notification when the balance rises by the target (default 30 USD)
 from the session start.
 
-Later: glass layer over Buy/Sell (feature 2), chart-rating bar (feature 3).
+Feature 2 (v0.4): glass layer. The same accessibility service draws see-through
+`TYPE_ACCESSIBILITY_OVERLAY` windows that only swallow touches (it never presses anything):
+- Hourly stop: the first settled balance of each clock hour is the baseline. At +7% or -3%
+  (editable) the whole Quotex screen is covered until the next full hour, with a countdown.
+- One press per trade: after a Buy/Sell press (click event, or the balance drop when a trade opens)
+  the buttons are covered for the trade time, read from the Quotex Timer field (manual fallback).
+- Balance is only "settled" after the last trade's time + 4 s, because Quotex takes the stake
+  from the balance when a trade opens.
+- Limit: turning the accessibility service off removes the glass. It is a discipline tool, not a hard lock.
+
+Later: chart-rating bar (feature 3).
 
 ### Settings (in the app)
 - Profit target (USD).
