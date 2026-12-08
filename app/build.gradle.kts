@@ -15,6 +15,16 @@ android {
         versionName = "0.2.0"
     }
 
+    // Fixed debug key (not a secret) so a new APK installs over the old one without uninstalling.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
