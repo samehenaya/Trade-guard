@@ -27,6 +27,23 @@ class LogicTest {
         assertNull(BalanceParser.parseMoney("85%"))
     }
 
+    @Test fun plainNumbers() {
+        assertEquals(10000.0, BalanceParser.parsePlain("10,000.00")!!, 1e-9)
+        assertEquals(9870.5, BalanceParser.parsePlain("9870.50")!!, 1e-9)
+        assertNull(BalanceParser.parsePlain("1.08452"))
+        assertNull(BalanceParser.parsePlain("00:59"))
+        assertNull(BalanceParser.parsePlain("85"))
+    }
+
+    @Test fun currencyBeatsPlain() {
+        val c = listOf(
+            Candidate(1.10, 50, 0, "1.10", hasCurrency = false),
+            Candidate(10000.0, 120, 500, "$10,000.00"),
+        )
+        assertEquals(10000.0, BalanceParser.pickBalance(c, 2400, 0.35)!!.value, 1e-9)
+        assertEquals(1.10, BalanceParser.pickBalance(listOf(c[0]), 2400, 0.35)!!.value, 1e-9)
+    }
+
     @Test fun picksTopmostInRegion() {
         val c = listOf(
             Candidate(10.0, 2000, 0, "$10"),       // trade amount at bottom

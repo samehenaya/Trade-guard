@@ -35,6 +35,9 @@ class MainActivity : Activity() {
     private lateinit var debugInfo: TextView
     private lateinit var targetInput: EditText
     private lateinit var pkgInput: EditText
+    private lateinit var appsBox: LinearLayout
+    private lateinit var diagInfo: TextView
+    private var shownRecent = "\u0000"
 
     private val refresher = object : Runnable {
         override fun run() {
@@ -75,7 +78,7 @@ class MainActivity : Activity() {
             setText(trim(prefs.profitTarget))
         }
         col.addView(targetInput)
-        col.addView(text("اسم التطبيق اللي بنراقبه (لا تغيّره إلا إذا ما اشتغل):", 13f))
+        col.addView(text("كلمات بتدل على كيوتكس (لا تغيّرها إلا إذا ما اشتغل):", 13f))
         pkgInput = EditText(this).apply { setText(prefs.packageKeyword) }
         col.addView(pkgInput)
         col.addView(button("حفظ") { save() })
@@ -88,6 +91,16 @@ class MainActivity : Activity() {
         })
         sessionInfo = text("", 17f, bold = true); col.addView(sessionInfo)
 
+        col.addView(header("٤. وين كيوتكس؟"))
+        col.addView(text("افتح كيوتكس، وارجع لهون، واضغط على اسمه من القائمة:", 14f))
+        appsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(appsBox)
+        col.addView(button("مسح التطبيقات المختارة") {
+            prefs.watchedPackages = emptySet()
+            shownRecent = "\u0000"
+            toast("انمسحوا")
+        })
+
         col.addView(header("فحص"))
         col.addView(button("جرّب الإشعار") {
             if (!Notifier.canNotify(this)) toast("لازم تسمح بالإشعارات أول")
@@ -95,6 +108,8 @@ class MainActivity : Activity() {
         })
         col.addView(text("الأرقام اللي شافها التطبيق آخر مرة على شاشة كيوتكس (الأعلى هو الرصيد):", 13f))
         debugInfo = text("", 13f); col.addView(debugInfo)
+        col.addView(text("شو شاف بشاشة كيوتكس:", 13f))
+        diagInfo = text("", 12f); col.addView(diagInfo)
 
         setContentView(ScrollView(this).apply { addView(col) })
     }
@@ -151,6 +166,32 @@ class MainActivity : Activity() {
         }
         sessionInfo.text = sb.toString()
         debugInfo.text = prefs.lastCandidates.ifEmpty { "لسا ولا شي. افتح كيوتكس." }
+        diagInfo.text = prefs.lastDiagnostics.ifEmpty { "لسا ما شاف شاشة كيوتكس." }
+        refreshApps()
+    }
+
+    private fun refreshApps() {
+        val key = prefs.recentApps + "#" + prefs.watchedPackages.sorted().joinToString()
+        if (key == shownRecent) return
+        shownRecent = key
+        appsBox.removeAllViews()
+        val watched = prefs.watchedPackages
+        val lines = prefs.recentApps.lines().filter { it.contains('|') }
+        if (lines.isEmpty()) {
+            appsBox.addView(text("لسا ما في تطبيقات. افتح كيوتكس أول.", 13f))
+        }
+        for (line in lines) {
+            val pkg = line.substringBefore('|')
+            val label = line.substringAfter('|')
+            val on = pkg in watched
+            appsBox.addView(button(if (on) "✅ $label" else "هذا كيوتكس: $label") {
+                prefs.watchedPackages = if (on) watched - pkg else watched + pkg
+                toast(if (on) "شلته" else "تمام، رح راقب $label")
+            })
+        }
+        if (watched.isNotEmpty()) {
+            appsBox.addView(text("المختار: " + watched.joinToString("، "), 12f))
+        }
     }
 
     private fun isServiceEnabled(): Boolean {

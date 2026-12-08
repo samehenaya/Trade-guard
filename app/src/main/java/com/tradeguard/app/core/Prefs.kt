@@ -16,10 +16,28 @@ class Prefs(context: Context) {
         get() = getDouble(KEY_TARGET, 30.0)
         set(v) = putDouble(KEY_TARGET, v)
 
-    /** Part of the app package name to watch. "quotex" matches the Quotex app. */
+    /** Words (comma separated) that identify Quotex: in the package name, or in the screen text inside a browser. */
     var packageKeyword: String
-        get() = sp.getString(KEY_PKG, "quotex") ?: "quotex"
-        set(v) = sp.edit().putString(KEY_PKG, v.trim().ifEmpty { "quotex" }).apply()
+        get() = sp.getString(KEY_PKG, DEFAULT_KEYWORDS) ?: DEFAULT_KEYWORDS
+        set(v) = sp.edit().putString(KEY_PKG, v.trim().ifEmpty { DEFAULT_KEYWORDS }).apply()
+
+    val keywords: List<String>
+        get() = packageKeyword.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+
+    /** Packages the user marked (or the app detected) as Quotex. */
+    var watchedPackages: Set<String>
+        get() = sp.getStringSet(KEY_WATCHED, emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet(KEY_WATCHED, v).apply()
+
+    /** Recently opened apps, "package|label" per line, newest first. */
+    var recentApps: String
+        get() = sp.getString(KEY_RECENT, "") ?: ""
+        set(v) = sp.edit().putString(KEY_RECENT, v).apply()
+
+    /** Short report of what the watcher saw in the Quotex window. */
+    var lastDiagnostics: String
+        get() = sp.getString(KEY_DIAG, "") ?: ""
+        set(v) = sp.edit().putString(KEY_DIAG, v).apply()
 
     /** Only money values in the top part of the screen count as the balance (0.35 = top 35%). */
     var topRegionFraction: Double
@@ -76,5 +94,9 @@ class Prefs(context: Context) {
         private const val KEY_LAST = "last_balance"
         private const val KEY_SEEN = "last_seen_at"
         private const val KEY_CANDS = "last_candidates"
+        private const val KEY_WATCHED = "watched_packages"
+        private const val KEY_RECENT = "recent_apps"
+        private const val KEY_DIAG = "last_diagnostics"
+        const val DEFAULT_KEYWORDS = "quotex,qxbroker,market-qx"
     }
 }
