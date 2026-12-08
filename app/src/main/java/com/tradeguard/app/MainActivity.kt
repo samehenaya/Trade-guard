@@ -30,6 +30,8 @@ import com.tradeguard.app.guard.HourLog
 import com.tradeguard.app.profit.Notifier
 import com.tradeguard.app.ui.Ui
 import com.tradeguard.app.ui.Ui.dp
+import com.tradeguard.app.ui.Ui.startIcon
+import android.widget.PopupWindow
 import com.tradeguard.app.update.Updater
 import com.tradeguard.app.watcher.ScreenWatcherService
 import com.tradeguard.app.watcher.ScreenWatcherService.Companion.clock
@@ -44,8 +46,10 @@ import java.util.Locale
  */
 class MainActivity : Activity() {
 
-    private enum class Screen(private val ar: String, private val en: String, val icon: String) {
-        HOME("الرئيسية", "Home", "🏠"), STATS("الإحصائيات", "Statistics", "📊"), SETTINGS("الإعدادات", "Settings", "⚙️");
+    private enum class Screen(private val ar: String, private val en: String, val icon: Int) {
+        HOME("الرئيسية", "Home", R.drawable.ic_home),
+        STATS("الإحصائيات", "Statistics", R.drawable.ic_stats),
+        SETTINGS("حدود وصلاحيات", "Limits & setup", R.drawable.ic_tune);
         val title get() = L.t(ar, en)
     }
 
@@ -164,17 +168,7 @@ class MainActivity : Activity() {
         val c = this@MainActivity
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(c, 8), dp(c, 8), dp(c, 16), dp(c, 8))
-        addView(TextView(c).apply {
-            text = "☰"
-            textSize = 24f
-            setTextColor(Ui.TEXT)
-            gravity = Gravity.CENTER
-            val s = dp(c, 48)
-            layoutParams = LinearLayout.LayoutParams(s, s)
-            background = Ui.ripple(c, Ui.rounded(c, Color.TRANSPARENT, 24))
-            isClickable = true
-            setOnClickListener { setDrawer(!drawerOpen) }
-        })
+        addView(Ui.iconButton(c, R.drawable.ic_menu, Ui.TEXT) { setDrawer(!drawerOpen) })
         barTitle = Ui.text(c, "", 20f, bold = true)
         addView(barTitle, LinearLayout.LayoutParams(0, -2, 1f))
         val chip = row().apply {
@@ -185,6 +179,50 @@ class MainActivity : Activity() {
         chipDot = Ui.dot(c); chip.addView(chipDot)
         chipText = Ui.text(c, "", 13f, Ui.MUTED); chip.addView(chipText)
         addView(chip)
+        lateinit var gear: View
+        gear = Ui.iconButton(c, R.drawable.ic_settings, Ui.TEXT) { showQuickMenu(gear) }
+        addView(gear, LinearLayout.LayoutParams(dp(c, 44), dp(c, 44)).apply { marginStart = dp(c, 4) })
+    }
+
+    /** Header dropdown: language, theme, update check, test notification. */
+    private fun showQuickMenu(anchor: View) {
+        val c = this
+        val box = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = L.dir
+            background = Ui.rounded(c, Ui.PANEL, 14, Ui.STROKE)
+            elevation = dp(c, 10).toFloat()
+            val p = dp(c, 14)
+            setPadding(p, p, p, p)
+        }
+        val popup = PopupWindow(box, dp(c, 290), LinearLayout.LayoutParams.WRAP_CONTENT, true)
+        box.addView(Ui.text(c, L.t("اللغة", "Language"), 13f, Ui.MUTED).startIcon(R.drawable.ic_language, Ui.MUTED, 18))
+        box.addView(choice("English", "العربية", !L.ar) { en ->
+            popup.dismiss()
+            prefs.language = if (en) "en" else "ar"
+            recreate()
+        }.apply { setPadding(0, dp(c, 8), 0, dp(c, 14)) })
+        box.addView(Ui.text(c, L.t("الثيم", "Theme"), 13f, Ui.MUTED).startIcon(if (Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun, Ui.MUTED, 18))
+        box.addView(choice(L.t("ليلي", "Dark"), L.t("نهاري", "Light"), Ui.dark, R.drawable.ic_moon, R.drawable.ic_sun) { dark ->
+            popup.dismiss()
+            prefs.darkTheme = dark
+            recreate()
+        }.apply { setPadding(0, dp(c, 8), 0, dp(c, 10)) })
+        box.addView(View(c).apply { setBackgroundColor(Ui.STROKE) }, LinearLayout.LayoutParams(-1, dp(c, 1)))
+        fun item(res: Int, label: String, onClick: () -> Unit) = Ui.text(c, label, 15f).startIcon(res, Ui.TEXT).apply {
+            setPadding(dp(c, 4), dp(c, 12), dp(c, 4), dp(c, 12))
+            isClickable = true
+            setOnClickListener { popup.dismiss(); onClick() }
+        }
+        box.addView(item(R.drawable.ic_refresh, L.t("دوّر على تحديث", "Check for update")) { checkUpdate(manual = true) })
+        box.addView(item(R.drawable.ic_bell, L.t("جرّب الإشعار", "Test notification")) {
+            if (!Notifier.canNotify(this)) toast(L.t("لازم تسمح بالإشعارات أول", "Allow notifications first"))
+            Notifier.show(this, L.t("تجربة", "Test"), L.t("إذا شفت هالرسالة، الإشعارات شغالة.", "If you see this, notifications work."))
+        })
+        box.addView(Ui.text(c, L.t("النسخة ", "Version ") + versionName(), 12f, Ui.MUTED).apply { setPadding(dp(c, 4), dp(c, 6), 0, 0) })
+        popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        popup.elevation = dp(c, 10).toFloat()
+        popup.showAsDropDown(anchor, 0, dp(c, 4), Gravity.END)
     }
 
     private fun drawerView(): LinearLayout {
@@ -207,7 +245,7 @@ class MainActivity : Activity() {
         d.addView(View(c).apply { setBackgroundColor(Ui.STROKE) }, LinearLayout.LayoutParams(-1, dp(c, 1)))
 
         for (s in Screen.values()) {
-            val item = Ui.text(c, "${s.icon}   ${s.title}", 16f).apply {
+            val item = Ui.text(c, s.title, 16f).apply {
                 setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 14))
                 isClickable = true
                 setOnClickListener { show(s); setDrawer(false) }
@@ -217,7 +255,6 @@ class MainActivity : Activity() {
             d.addView(item)
         }
         d.addView(View(c), LinearLayout.LayoutParams(-1, 0, 1f))
-        d.addView(Ui.link(c, L.t("دوّر على تحديث", "Check for update")) { setDrawer(false); checkUpdate(manual = true) })
         d.addView(Ui.text(c, L.t("النسخة ${versionName()}", "Version ${versionName()}"), 12f, Ui.MUTED))
         return d
     }
@@ -245,6 +282,7 @@ class MainActivity : Activity() {
         for ((k, v) in menuItems) {
             val on = k == s
             v.setTextColor(if (on) Ui.GREEN else Ui.TEXT)
+            v.startIcon(k.icon, if (on) Ui.GREEN else Ui.MUTED, 22, 16)
             v.background = Ui.ripple(this, Ui.rounded(this, if (on) Ui.FIELD else Ui.PANEL, 10))
         }
         scroll.scrollTo(0, 0)
@@ -275,7 +313,7 @@ class MainActivity : Activity() {
 
         alertCard = Ui.card(c).apply { background = Ui.rounded(c, Ui.PANEL, 14, Ui.ORANGE) }
         val ar = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        alertText = Ui.text(c, "", 14f, Ui.ORANGE, bold = true)
+        alertText = Ui.text(c, "", 14f, Ui.ORANGE, bold = true).startIcon(R.drawable.ic_warning, Ui.ORANGE)
         ar.addView(alertText, LinearLayout.LayoutParams(0, -2, 1f))
         alertAction = Ui.link(c, "") {}
         ar.addView(alertAction)
@@ -362,7 +400,10 @@ class MainActivity : Activity() {
         tr.addView(tt, LinearLayout.LayoutParams(0, -2, 1f))
         todayPct = Ui.text(c, "—", 22f, bold = true)
         tr.addView(todayPct)
-        tr.addView(Ui.text(c, L.t("  ‹", "  ›"), 22f, Ui.MUTED))
+        tr.addView(android.widget.ImageView(c).apply {
+            setImageDrawable(Ui.icon(c, R.drawable.ic_chevron, Ui.MUTED, 24))
+            setPadding(dp(c, 6), 0, 0, 0)
+        })
         today.addView(tr)
         col.addView(today)
 
@@ -408,7 +449,8 @@ class MainActivity : Activity() {
             val left = (hs.lockUntil - now) / 1000
             val tpHit = hs.reason == HourGuard.TP
             lockBadge.visibility = View.VISIBLE
-            lockBadge.text = L.t("🔒 مقفول", "🔒 Locked")
+            lockBadge.text = L.t("مقفول", "Locked")
+            lockBadge.startIcon(R.drawable.ic_lock, Ui.BG, 14, 4)
             lockBadge.background = Ui.rounded(this, Ui.ORANGE, 12)
             heroCard.background = Ui.rounded(this, Ui.PANEL, 14, Ui.ORANGE)
             hourTitle.text = (if (tpHit) L.t("وصلت ربح الساعة", "Hour profit reached") else L.t("وصلت خسارة الساعة", "Hour loss reached")) + L.t("، بيفتح ${clock(hs.lockUntil)}", ", opens ${clock(hs.lockUntil)}")
@@ -418,6 +460,7 @@ class MainActivity : Activity() {
             hourTitle.text = L.t("الساعة ${clock(hStart)} - ${clock(HourGuard.nextHour(now, zone))}", "Hour ${clock(hStart)} - ${clock(HourGuard.nextHour(now, zone))}")
             lockBadge.visibility = if (on) View.VISIBLE else View.GONE
             lockBadge.text = L.t("مفتوح", "Open")
+            lockBadge.startIcon(R.drawable.ic_lock_open, Ui.BG, 14, 4)
             lockBadge.background = Ui.rounded(this, Ui.GREEN, 12)
             heroCard.background = Ui.rounded(this, Ui.PANEL, 14)
             if (sameHour && !last.isNaN()) {
@@ -431,9 +474,12 @@ class MainActivity : Activity() {
         setMeter((ch / tp).coerceIn(0.0, 1.0).toFloat(), (-ch / sl).coerceIn(0.0, 1.0).toFloat())
 
         val t = prefs.lastTimerSeconds
-        tradeChip.text = "⏱ " + seconds(prefs.tradeSeconds) + if (t > 0) "" else L.t(" (يدوي)", " (manual)")
-        buttonsChip.text = if (prefs.buttonsFound) L.t("✓ الأزرار", "✓ buttons") else L.t("✕ الأزرار", "✕ buttons")
-        buttonsChip.setTextColor(if (prefs.buttonsFound) Ui.GREEN else Ui.MUTED)
+        tradeChip.text = seconds(prefs.tradeSeconds) + if (t > 0) "" else L.t(" (يدوي)", " (manual)")
+        tradeChip.startIcon(R.drawable.ic_timer, Ui.MUTED, 16, 6)
+        val bf = prefs.buttonsFound
+        buttonsChip.text = L.t("أزرار الشراء والبيع", "Buy/Sell buttons")
+        buttonsChip.setTextColor(if (bf) Ui.GREEN else Ui.MUTED)
+        buttonsChip.startIcon(if (bf) R.drawable.ic_check_circle else R.drawable.ic_touch, if (bf) Ui.GREEN else Ui.MUTED, 16, 6)
 
         val day = HourLog.days(prefs.hourLog).firstOrNull { it.day == HourLog.dayOf(now, zone).first }
         if (day == null) {
@@ -496,19 +542,6 @@ class MainActivity : Activity() {
             setPadding(0, dp(c, 10), 0, 0)
         })
         col.addView(perms)
-
-        val look = Ui.card(c, L.t("المظهر", "Appearance"))
-        look.addView(label(L.t("اللغة", "Language")))
-        look.addView(choice("العربية", "English", L.ar) { ar ->
-            prefs.language = if (ar) "ar" else "en"
-            recreate()
-        })
-        look.addView(label(L.t("الثيم", "Theme")))
-        look.addView(choice(L.t("ليلي 🌙", "Dark 🌙"), L.t("نهاري ☀️", "Light ☀️"), Ui.dark) { dark ->
-            prefs.darkTheme = dark
-            recreate()
-        })
-        col.addView(look)
 
         val upd = Ui.card(c, L.t("التحديث", "Update"))
         upd.addView(Ui.text(c, L.t("النسخة الحالية ${versionName()}", "Current version ${versionName()}"), 14f))
@@ -637,6 +670,11 @@ class MainActivity : Activity() {
                     updateButton.visibility = View.VISIBLE
                     updateCard.visibility = View.VISIBLE
                     if (manual) show(Screen.HOME)
+                    // Automatic: download and open the installer right away, no extra tap here.
+                    if (!manual && prefs.notifiedUpdateCode != r.versionCode) {
+                        prefs.notifiedUpdateCode = r.versionCode
+                        startUpdate()
+                    }
                 } else if (manual) {
                     toast(if (r == null) L.t("ما قدرت أفحص. تأكد من الإنترنت.", "Could not check. Check your internet.") else L.t("عندك آخر نسخة", "You have the latest version"))
                 }
@@ -716,9 +754,13 @@ class MainActivity : Activity() {
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
 
     /** Two-option switch; [onPick] gets true for the first option. */
-    private fun choice(first: String, second: String, firstOn: Boolean, onPick: (Boolean) -> Unit) = row().apply {
+    private fun choice(
+        first: String, second: String, firstOn: Boolean, firstIcon: Int = 0, secondIcon: Int = 0, onPick: (Boolean) -> Unit,
+    ) = row().apply {
         val c = this@MainActivity
         fun btn(label: String, on: Boolean, isFirst: Boolean) = Ui.text(c, label, 15f, if (on) Ui.GREEN else Ui.TEXT, bold = on).apply {
+            val res = if (isFirst) firstIcon else secondIcon
+            if (res != 0) startIcon(res, if (on) Ui.GREEN else Ui.MUTED, 18, 6)
             gravity = Gravity.CENTER
             val p = dp(c, 12)
             setPadding(p, p, p, p)

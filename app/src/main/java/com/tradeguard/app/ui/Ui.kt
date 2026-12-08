@@ -46,6 +46,33 @@ object Ui {
         ORANGE = p("#F5A623", "#C77C00")
     }
 
+    /** Tinted vector icon, ready to put next to text or in an ImageView. */
+    fun icon(c: Context, res: Int, color: Int, sizeDp: Int = 20): Drawable {
+        val d = c.getDrawable(res)!!.mutate()
+        d.setTint(color)
+        val s = dp(c, sizeDp)
+        d.setBounds(0, 0, s, s)
+        return d
+    }
+
+    /** Puts an icon at the start of a TextView (right side in Arabic, left in English). */
+    fun <T : TextView> T.startIcon(res: Int, color: Int, sizeDp: Int = 20, gapDp: Int = 8): T {
+        setCompoundDrawablesRelative(icon(context, res, color, sizeDp), null, null, null)
+        compoundDrawablePadding = dp(context, gapDp)
+        return this
+    }
+
+    /** Round icon-only button. */
+    fun iconButton(c: Context, res: Int, color: Int, onClick: () -> Unit) = android.widget.ImageView(c).apply {
+        setImageDrawable(icon(c, res, color, 24))
+        scaleType = android.widget.ImageView.ScaleType.CENTER
+        val s = dp(c, 44)
+        layoutParams = LinearLayout.LayoutParams(s, s)
+        background = ripple(c, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) })
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
 
     fun rounded(c: Context, fill: Int, radiusDp: Int = 10, strokeColor: Int? = null): GradientDrawable =

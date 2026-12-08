@@ -93,7 +93,10 @@ class GlassOverlay(private val service: AccessibilityService) {
                 val p = dp(c, 22)
                 setPadding(p, p, p, p)
             }
-            card.addView(Ui.text(c, "🔒", 40f).apply { gravity = Gravity.CENTER })
+            card.addView(android.widget.ImageView(c).apply {
+                setImageDrawable(Ui.icon(c, com.tradeguard.app.R.drawable.ic_lock, Ui.ORANGE, 44))
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            }, LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)))
             val t = Ui.text(c, title, 21f, titleColor, bold = true).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(c, 8), 0, dp(c, 8))
@@ -101,7 +104,7 @@ class GlassOverlay(private val service: AccessibilityService) {
             val b = Ui.text(c, body, 16f).apply { gravity = Gravity.CENTER }
             card.addView(t)
             card.addView(b)
-            card.addView(Ui.outline(c, L.t("اطلع لبرا  ⌂", "Leave  ⌂"), Ui.BLUE) { onLeave() })
+            card.addView(Ui.outline(c, L.t("اطلع لبرا", "Leave"), Ui.BLUE) { onLeave() })
             root.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply {
                 val m = dp(c, 24); leftMargin = m; rightMargin = m
             })

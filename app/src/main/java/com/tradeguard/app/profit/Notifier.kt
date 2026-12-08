@@ -32,11 +32,11 @@ object Notifier {
         Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    fun show(context: Context, title: String, text: String) {
+    fun show(context: Context, title: String, text: String, tap: Intent? = null) {
         if (!canNotify(context)) return
         ensureChannel(context)
         val open = PendingIntent.getActivity(
-            context, 0, Intent(context, MainActivity::class.java),
+            context, if (tap != null) 7 else 0, tap ?: Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = android.app.Notification.Builder(context, CHANNEL_ID)

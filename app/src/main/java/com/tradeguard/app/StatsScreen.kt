@@ -68,8 +68,8 @@ class StatsScreen(private val c: Context) {
         if (today == null) hours.addView(Ui.text(c, L.t("لسا ما في ساعات.", "No hours yet."), 13f, Ui.MUTED))
         today?.hours?.reversed()?.forEach { h ->
             val mark = when (h.reason) {
-                HourGuard.TP -> L.t("  🔒 ربح", "  🔒 profit")
-                HourGuard.SL -> L.t("  🔒 خسارة", "  🔒 loss")
+                HourGuard.TP -> L.t("  ·  قفل ربح", "  ·  profit lock")
+                HourGuard.SL -> L.t("  ·  قفل خسارة", "  ·  loss lock")
                 else -> ""
             }
             hours.addView(row(

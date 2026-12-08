@@ -134,8 +134,13 @@ class Prefs(context: Context) {
 
     /** "ar" or "en". */
     var language: String
-        get() = sp.getString("language", "ar") ?: "ar"
+        get() = sp.getString("language", "en") ?: "en"
         set(v) = sp.edit().putString("language", v).apply()
+
+    /** Last versionCode we sent an "update available" notification for. */
+    var notifiedUpdateCode: Long
+        get() = sp.getLong("notified_update", 0L)
+        set(v) = sp.edit().putLong("notified_update", v).apply()
 
     var darkTheme: Boolean
         get() = sp.getBoolean("dark_theme", true)

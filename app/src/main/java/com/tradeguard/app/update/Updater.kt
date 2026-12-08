@@ -50,11 +50,42 @@ object Updater {
      * The PackageInstaller session way was refused on MIUI ("INSTALL_FAILED_ABORTED: Permission denied").
      */
     fun install(c: Context, apk: File) {
+        c.startActivity(installIntent(c))
+    }
+
+    /**
+     * Best effort silent update (Android 12+, only allowed when this app installed itself before).
+     * The result goes to [InstallResultReceiver]; if Android wants a tap or refuses, it posts a
+     * notification that opens the normal installer.
+     */
+    fun trySilent(c: Context, apk: File) {
+        val pi = c.packageManager.packageInstaller
+        val params = android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(c.packageName)
+            setSize(apk.length())
+            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(android.content.pm.PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        }
+        val id = pi.createSession(params)
+        pi.openSession(id).use { s ->
+            s.openWrite("base.apk", 0, apk.length()).use { out ->
+                apk.inputStream().use { it.copyTo(out) }
+                s.fsync(out)
+            }
+            val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0)
+            val pending = android.app.PendingIntent.getBroadcast(
+                c, id, Intent(c, InstallResultReceiver::class.java).setPackage(c.packageName), flags,
+            )
+            s.commit(pending.intentSender)
+        }
+    }
+
+    /** Opens the phone's installer on the downloaded cache/update.apk. */
+    fun installIntent(c: Context): Intent {
         val uri = android.net.Uri.parse("content://${c.packageName}.apk/update.apk")
-        val view = Intent(Intent.ACTION_VIEW)
+        return Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        c.startActivity(view)
     }
 
     private fun get(url: String) = (URL(url).openConnection() as HttpURLConnection).run {

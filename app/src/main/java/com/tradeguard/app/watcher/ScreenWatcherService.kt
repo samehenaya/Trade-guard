@@ -55,10 +55,72 @@ class ScreenWatcherService : AccessibilityService() {
         Notifier.ensureChannel(this)
         overlay = GlassOverlay(this)
         ensureTicking()
+        scheduleHour()
+        handler.postDelayed(updateRunnable, 60_000L)
+    }
+
+    // ---------------- Hourly notice and background update ----------------
+
+    private val hourRunnable = Runnable { onNewHour() }
+    private val updateRunnable = Runnable { checkUpdateInBackground() }
+
+    private fun scheduleHour() {
+        handler.removeCallbacks(hourRunnable)
+        val now = System.currentTimeMillis()
+        handler.postDelayed(hourRunnable, HourGuard.nextHour(now, ZoneId.systemDefault()) - now + 1500L)
+    }
+
+    /** Every new clock hour: tell the user the limits start from zero (or that the lock opened). */
+    private fun onNewHour() {
+        L.load(this)
+        val prefs = Prefs(this)
+        val now = System.currentTimeMillis()
+        val hs = prefs.hourState
+        if (!prefs.unlockNotified && hs.lockUntil in 1..now) {
+            prefs.unlockNotified = true
+            Notifier.show(this, L.t("انفتح القفل", "Unlocked"), L.t("بلّشت ساعة جديدة. بتقدر ترجع تتداول بانضباط.", "A new hour started. You can trade again, with discipline."))
+        } else {
+            Notifier.show(
+                this, L.t("بلّشت ساعة جديدة", "New hour started"),
+                L.t("الحدود رجعت من الصفر: ربح ${pct(prefs.hourTpPct)} وخسارة ${pct(prefs.hourSlPct)}.",
+                    "Limits reset: +${pct(prefs.hourTpPct)} profit, -${pct(prefs.hourSlPct)} loss."),
+            )
+        }
+        scheduleHour()
+    }
+
+    /** Every 2 hours: if a newer version is out, download it and post a notification whose tap opens the installer. */
+    private fun checkUpdateInBackground() {
+        Thread {
+            try {
+                val r = com.tradeguard.app.update.Updater.check()
+                val prefs = Prefs(this)
+                if (r != null && r.versionCode > com.tradeguard.app.update.Updater.installedCode(this) &&
+                    r.versionCode != prefs.notifiedUpdateCode
+                ) {
+                    val apk = com.tradeguard.app.update.Updater.download(this, r)
+                    prefs.notifiedUpdateCode = r.versionCode
+                    L.load(this)
+                    try {
+                        // Silent try first; its result posts the one-tap notification if needed.
+                        com.tradeguard.app.update.Updater.trySilent(this, apk)
+                    } catch (e: Exception) {
+                        Notifier.show(
+                            this, L.t("في تحديث جاهز", "Update ready"),
+                            L.t("نزّلته. اضغط هون وبعدين تحديث.", "Downloaded. Tap here, then Update."),
+                            com.tradeguard.app.update.Updater.installIntent(this),
+                        )
+                    }
+                }
+            } catch (e: Exception) { }
+        }.start()
+        handler.postDelayed(updateRunnable, 2 * 3600_000L)
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(tickRunnable)
+        handler.removeCallbacks(hourRunnable)
+        handler.removeCallbacks(updateRunnable)
         if (::overlay.isInitialized) overlay.hideAll()
         super.onDestroy()
     }
@@ -278,7 +340,7 @@ class ScreenWatcherService : AccessibilityService() {
 
         if (pressActive && front && !hourLocked) {
             val sec = (pressLeft + 999) / 1000
-            overlay.showPress(pressArea(), L.t("استنى $sec ث ⏳", "Wait $sec s ⏳"))
+            overlay.showPress(pressArea(), L.t("استنى $sec ث", "Wait $sec s"))
         } else overlay.hidePress()
 
         ticking = true
