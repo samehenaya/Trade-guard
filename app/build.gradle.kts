@@ -11,8 +11,10 @@ android {
         applicationId = "com.tradeguard.watch"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.0"
+        // Every CI build gets a higher number, so each new APK installs over the old one.
+        val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+        versionCode = 100 + run
+        versionName = "0.5.$run"
     }
 
     // Fixed debug key (not a secret) so a new APK installs over the old one without uninstalling.

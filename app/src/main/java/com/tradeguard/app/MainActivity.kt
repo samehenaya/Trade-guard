@@ -21,6 +21,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.tradeguard.app.core.Prefs
 import com.tradeguard.app.guard.HourGuard
+import com.tradeguard.app.update.Updater
 import com.tradeguard.app.profit.Notifier
 import com.tradeguard.app.ui.Ui
 import com.tradeguard.app.ui.Ui.dp
@@ -61,6 +62,11 @@ class MainActivity : Activity() {
     private lateinit var pressToggle: TextView
     private lateinit var timerToggle: TextView
     private lateinit var timerInfo: TextView
+    private lateinit var updateCard: LinearLayout
+    private lateinit var updateText: TextView
+    private lateinit var updateButton: TextView
+    private var latest: Updater.Release? = null
+    private var updating = false
 
     private val refresher = object : Runnable {
         override fun run() {
@@ -96,6 +102,15 @@ class MainActivity : Activity() {
         headerStatus = Ui.text(c, "", 13f, Ui.MUTED); chip.addView(headerStatus)
         header.addView(chip)
         col.addView(header)
+
+        // ---- Update (shown when a newer version is out) ----
+        updateCard = Ui.card(c, "التحديث")
+        updateText = Ui.text(c, "", 14f)
+        updateCard.addView(updateText)
+        updateButton = Ui.action(c, "حدّث هلأ", Ui.BLUE) { startUpdate() }
+        updateCard.addView(updateButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, 10) })
+        updateCard.visibility = View.GONE
+        col.addView(updateCard)
 
         // ---- Session hero ----
         val hero = Ui.card(c)
@@ -221,6 +236,7 @@ class MainActivity : Activity() {
         }
         perms.addView(statusRow(notifDot, notifText, notifLink))
         col.addView(perms)
+        col.addView(Ui.outline(c, "دوّر على تحديث") { checkUpdate(manual = true) })
 
         // ---- Which app is Quotex ----
         val where = Ui.card(c, "وين كيوتكس؟")
@@ -273,6 +289,52 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         handler.post(refresher)
+        if (latest == null && !updating) checkUpdate(manual = false)
+    }
+
+    // ---- In-app update ----
+
+    private fun checkUpdate(manual: Boolean) {
+        Thread {
+            val r = try { Updater.check() } catch (e: Exception) { null }
+            runOnUiThread {
+                val mine = Updater.installedCode(this)
+                if (r != null && r.versionCode > mine) {
+                    latest = r
+                    updateText.text = "في نسخة جديدة. اضغط حدّث، والإعدادات بتضل زي ما هي."
+                    updateButton.visibility = View.VISIBLE
+                    updateCard.visibility = View.VISIBLE
+                } else if (manual) {
+                    toast(if (r == null) "ما قدرت أفحص. تأكد من الإنترنت." else "عندك آخر نسخة")
+                }
+            }
+        }.start()
+    }
+
+    private fun startUpdate() {
+        val r = latest ?: return
+        if (updating) return
+        if (!packageManager.canRequestPackageInstalls()) {
+            toast("اسمح لحارس التداول يركّب تحديثات، وارجع اضغط حدّث")
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
+            return
+        }
+        updating = true
+        updateButton.visibility = View.GONE
+        updateText.text = "عم نزّل التحديث..."
+        Thread {
+            try {
+                val apk = Updater.download(this, r)
+                runOnUiThread { updateText.text = "عم ركّب التحديث. إذا سألك، اضغط تحديث." }
+                Updater.install(this, apk)
+            } catch (e: Exception) {
+                runOnUiThread {
+                    updating = false
+                    updateText.text = "التحديث ما زبط. جرّب كمان مرة."
+                    updateButton.visibility = View.VISIBLE
+                }
+            }
+        }.start()
     }
 
     override fun onPause() {
