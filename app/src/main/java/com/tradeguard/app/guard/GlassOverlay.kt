@@ -88,7 +88,7 @@ class GlassOverlay(private val service: AccessibilityService) {
             val card = LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                layoutDirection = L.dir
                 background = Ui.rounded(c, Ui.PANEL, 16, Ui.STROKE)
                 val p = dp(c, 22)
                 setPadding(p, p, p, p)

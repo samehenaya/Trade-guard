@@ -44,8 +44,9 @@ import java.util.Locale
  */
 class MainActivity : Activity() {
 
-    private enum class Screen(val title: String, val icon: String) {
-        HOME(L.t("الرئيسية", "Home"), "🏠"), STATS(L.t("الإحصائيات", "Statistics"), "📊"), SETTINGS(L.t("الإعدادات", "Settings"), "⚙️")
+    private enum class Screen(private val ar: String, private val en: String, val icon: String) {
+        HOME("الرئيسية", "Home", "🏠"), STATS("الإحصائيات", "Statistics", "📊"), SETTINGS("الإعدادات", "Settings", "⚙️");
+        val title get() = L.t(ar, en)
     }
 
     private lateinit var prefs: Prefs
@@ -113,15 +114,20 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        L.load(this)
+        Ui.load(this)
         Notifier.ensureChannel(this)
         window.statusBarColor = Ui.BG
         window.navigationBarColor = Ui.BG
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (Ui.dark) 0 else
+            (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
 
         val c = this
         val root = FrameLayout(c).apply {
             setBackgroundColor(Ui.BG)
             fitsSystemWindows = true
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = L.dir
         }
 
         val content = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
@@ -218,7 +224,7 @@ class MainActivity : Activity() {
 
     private fun setDrawer(open: Boolean) {
         drawerOpen = open
-        val w = dp(this, 280).toFloat()
+        val w = dp(this, 280).toFloat() * (if (L.ar) 1 else -1)
         if (open) {
             drawer.translationX = w
             drawer.visibility = View.VISIBLE
@@ -256,7 +262,7 @@ class MainActivity : Activity() {
 
     private fun page() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        layoutDirection = L.dir
         val p = dp(this@MainActivity, 16)
         setPadding(p, 0, p, dp(this@MainActivity, 32))
     }
@@ -356,7 +362,7 @@ class MainActivity : Activity() {
         tr.addView(tt, LinearLayout.LayoutParams(0, -2, 1f))
         todayPct = Ui.text(c, "—", 22f, bold = true)
         tr.addView(todayPct)
-        tr.addView(Ui.text(c, "  ‹", 22f, Ui.MUTED))
+        tr.addView(Ui.text(c, L.t("  ‹", "  ›"), 22f, Ui.MUTED))
         today.addView(tr)
         col.addView(today)
 
@@ -490,6 +496,19 @@ class MainActivity : Activity() {
             setPadding(0, dp(c, 10), 0, 0)
         })
         col.addView(perms)
+
+        val look = Ui.card(c, L.t("المظهر", "Appearance"))
+        look.addView(label(L.t("اللغة", "Language")))
+        look.addView(choice("العربية", "English", L.ar) { ar ->
+            prefs.language = if (ar) "ar" else "en"
+            recreate()
+        })
+        look.addView(label(L.t("الثيم", "Theme")))
+        look.addView(choice(L.t("ليلي 🌙", "Dark 🌙"), L.t("نهاري ☀️", "Light ☀️"), Ui.dark) { dark ->
+            prefs.darkTheme = dark
+            recreate()
+        })
+        col.addView(look)
 
         val upd = Ui.card(c, L.t("التحديث", "Update"))
         upd.addView(Ui.text(c, L.t("النسخة الحالية ${versionName()}", "Current version ${versionName()}"), 14f))
@@ -695,6 +714,21 @@ class MainActivity : Activity() {
     } catch (e: Exception) { "" }
 
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+
+    /** Two-option switch; [onPick] gets true for the first option. */
+    private fun choice(first: String, second: String, firstOn: Boolean, onPick: (Boolean) -> Unit) = row().apply {
+        val c = this@MainActivity
+        fun btn(label: String, on: Boolean, isFirst: Boolean) = Ui.text(c, label, 15f, if (on) Ui.GREEN else Ui.TEXT, bold = on).apply {
+            gravity = Gravity.CENTER
+            val p = dp(c, 12)
+            setPadding(p, p, p, p)
+            background = Ui.ripple(c, Ui.rounded(c, Ui.FIELD, 8, if (on) Ui.GREEN else Ui.STROKE))
+            isClickable = true
+            setOnClickListener { if (!on) onPick(isFirst) }
+        }
+        addView(btn(first, firstOn, true), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 6) })
+        addView(btn(second, !firstOn, false), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 6) })
+    }
 
     private fun label(s: String) = Ui.text(this, s, 13f, Ui.MUTED).apply {
         setPadding(0, dp(this@MainActivity, 14), 0, dp(this@MainActivity, 4))
