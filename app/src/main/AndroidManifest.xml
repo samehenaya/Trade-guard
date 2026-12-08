@@ -19,7 +19,8 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -28,10 +29,6 @@
 
         <activity
             android:name=".StatsActivity"
-            android:exported="false" />
-
-        <receiver
-            android:name=".update.InstallResultReceiver"
             android:exported="false" />
 
         <!-- Screen Watcher: reads the Quotex screen text. Read-only: it never clicks or types. -->

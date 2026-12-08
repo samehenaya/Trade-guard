@@ -17,6 +17,8 @@ import java.net.URL
  * Call [check] and [downloadAndInstall] off the main thread.
  */
 object Updater {
+    const val ACTION_INSTALL_RESULT = "com.tradeguard.app.INSTALL_RESULT"
+    const val RELEASE_PAGE = "https://github.com/samehenaya/Trade-guard/releases/latest"
     private const val API = "https://api.github.com/repos/samehenaya/Trade-guard/releases/tags/latest"
     private val codeRegex = Regex("versionCode=(\\d+)")
 
@@ -60,9 +62,12 @@ object Updater {
             }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            val pending = PendingIntent.getBroadcast(
-                c, id, Intent(c, InstallResultReceiver::class.java).setPackage(c.packageName), flags,
-            )
+            // The result goes to the open main screen (not a background receiver): MIUI blocks
+            // confirm screens started from the background, which aborts the install.
+            val result = Intent(c, com.tradeguard.app.MainActivity::class.java)
+                .setAction(ACTION_INSTALL_RESULT)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val pending = PendingIntent.getActivity(c, id, result, flags)
             s.commit(pending.intentSender)
         }
     }

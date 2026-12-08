@@ -233,6 +233,35 @@ class MainActivity : Activity() {
         })
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action != Updater.ACTION_INSTALL_RESULT) return
+        when (intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, android.content.pm.PackageInstaller.STATUS_FAILURE)) {
+            android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirm: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                }
+                try { if (confirm != null) startActivity(confirm) else updateFailed("") } catch (e: Exception) { updateFailed(e.message ?: "") }
+            }
+            android.content.pm.PackageInstaller.STATUS_SUCCESS -> updateText.text = "تم التحديث ✓"
+            else -> updateFailed(intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "")
+        }
+    }
+
+    /** In-app install did not work: offer the browser download, which always works. */
+    private fun updateFailed(msg: String) {
+        updating = false
+        updateCard.visibility = View.VISIBLE
+        updateText.text = "التحديث من جوّا التطبيق ما زبط. اضغط الزر لتنزّله من المتصفح وركّبه.\n$msg".trim()
+        updateButton.text = "نزّل من المتصفح"
+        updateButton.visibility = View.VISIBLE
+        updateButton.setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.RELEASE_PAGE)))
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         handler.post(refresher)
