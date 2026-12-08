@@ -10,9 +10,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.tradeguard.app.core.Prefs
 import com.tradeguard.app.guard.GlassOverlay
 import com.tradeguard.app.guard.HourGuard
+import com.tradeguard.app.guard.HourLog
 import com.tradeguard.app.guard.TradeScreen
 import com.tradeguard.app.profit.Notifier
-import com.tradeguard.app.profit.ProfitLogic
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -68,6 +68,7 @@ class ScreenWatcherService : AccessibilityService() {
 
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             rememberRecent(prefs, pkg, event)
+            ensureTicking()
         }
 
         val isBrowser = isBrowser(pkg)
@@ -149,38 +150,6 @@ class ScreenWatcherService : AccessibilityService() {
         prefs.lastBalance = balance
         prefs.lastSeenAt = System.currentTimeMillis()
         glassOnBalance(prefs, previous, balance)
-        if (!prefs.sessionActive) return
-        if (balance == previous && !prefs.baseline.isNaN()) return
-
-        when (val d = ProfitLogic.evaluate(
-            baseline = prefs.baseline,
-            previous = previous,
-            balance = balance,
-            target = prefs.profitTarget,
-            alreadyAlerted = prefs.alerted,
-            jumpResetFraction = prefs.jumpResetFraction,
-        )) {
-            is ProfitLogic.Decision.SetBaseline -> {
-                prefs.baseline = d.baseline
-                prefs.alerted = false
-            }
-            is ProfitLogic.Decision.ResetOnJump -> {
-                prefs.baseline = d.to
-                prefs.alerted = false
-                Notifier.show(
-                    this, "الرصيد تغيّر فجأة",
-                    "الرصيد صار ${money(d.to)} بدل ${money(d.from)}. يمكن بدّلت الحساب. بلّشت جلسة جديدة من هون.",
-                )
-            }
-            is ProfitLogic.Decision.TargetReached -> {
-                prefs.alerted = true
-                Notifier.show(
-                    this, "وصلت الهدف! وقّف هون",
-                    "ربحك بهالجلسة ${money(d.profit)} (الهدف ${money(prefs.profitTarget)}). سكّر التداول وارتاح.",
-                )
-            }
-            ProfitLogic.Decision.Nothing -> Unit
-        }
     }
 
     // ---------------- Glass layer ----------------
@@ -211,6 +180,10 @@ class ScreenWatcherService : AccessibilityService() {
         lastPressAt = now
         prefs.lastTradeAt = System.currentTimeMillis()
         prefs.lastTradeLenSec = sec
+        val zone = ZoneId.systemDefault()
+        val hs = HourGuard.hourStart(System.currentTimeMillis(), zone)
+        val base = prefs.hourState.let { if (it.hourStart == hs && !it.baseline.isNaN()) it.baseline else prefs.lastBalance }
+        prefs.hourLog = HourLog.addTrade(prefs.hourLog, hs, zone, base)
         ensureTicking()
     }
 
@@ -230,8 +203,14 @@ class ScreenWatcherService : AccessibilityService() {
 
         val now = System.currentTimeMillis()
         val settled = now >= prefs.lastTradeAt + prefs.lastTradeLenSec * 1000L + SETTLE_GRACE_MS
-        val (next, ev) = HourGuard.evaluate(state, balance, now, ZoneId.systemDefault(), prefs.hourTpPct, prefs.hourSlPct, settled)
+        val zone = ZoneId.systemDefault()
+        val (next, ev) = HourGuard.evaluate(state, balance, now, zone, prefs.hourTpPct, prefs.hourSlPct, settled)
         if (next != prefs.hourState) prefs.hourState = next
+        if (settled && !next.baseline.isNaN() && next.hourStart == HourGuard.hourStart(now, zone)) {
+            val lockedThisHour = next.lockUntil > next.hourStart && next.lockUntil <= HourGuard.nextHour(next.hourStart, zone)
+            prefs.hourLog = HourLog.upsert(prefs.hourLog, next.hourStart, zone, next.baseline, balance, if (lockedThisHour) next.reason else "")
+        }
+        if (ev is HourGuard.Event.TakeProfit || ev is HourGuard.Event.StopLoss) prefs.unlockNotified = false
         when (ev) {
             is HourGuard.Event.TakeProfit -> {
                 Notifier.show(this, "وصلت هدف الساعة", "ربحت ${pct(ev.pct)} بهالساعة. كيوتكس مقفول لحد الساعة ${clock(ev.until)}.")
@@ -259,6 +238,10 @@ class ScreenWatcherService : AccessibilityService() {
         val hourLocked = prefs.hourLockEnabled && HourGuard.isLocked(hs, now)
         val pressLeft = pressUntil - SystemClock.elapsedRealtime()
         val pressActive = prefs.pressLockEnabled && pressLeft > 0
+        if (!hourLocked && !prefs.unlockNotified && hs.lockUntil in 1..now) {
+            prefs.unlockNotified = true
+            Notifier.show(this, "انفتح القفل", "بلّشت ساعة جديدة. بتقدر ترجع تتداول بانضباط.")
+        }
         if (!hourLocked && !pressActive) {
             overlay.hideAll()
             return

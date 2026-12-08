@@ -80,9 +80,8 @@ class Prefs(context: Context) {
     // ---- Glass layer (feature 2) ----
 
     /** Hourly stop: lock Quotex until the next full hour after +tp% or -sl% in the current hour. */
-    var hourLockEnabled: Boolean
-        get() = sp.getBoolean("hour_lock_on", true)
-        set(v) = sp.edit().putBoolean("hour_lock_on", v).apply()
+    /** Always on: a discipline tool has no off switch. */
+    val hourLockEnabled: Boolean get() = true
 
     var hourTpPct: Double
         get() = getDouble("hour_tp_pct", 7.0)
@@ -93,14 +92,10 @@ class Prefs(context: Context) {
         set(v) = putDouble("hour_sl_pct", v.coerceIn(0.5, 100.0))
 
     /** One press per trade: glass over Buy/Sell for the trade time after each press. */
-    var pressLockEnabled: Boolean
-        get() = sp.getBoolean("press_lock_on", true)
-        set(v) = sp.edit().putBoolean("press_lock_on", v).apply()
+    val pressLockEnabled: Boolean get() = true
 
     /** Read the trade time from the Quotex Timer field; otherwise use [manualTradeSeconds]. */
-    var useScreenTimer: Boolean
-        get() = sp.getBoolean("use_screen_timer", true)
-        set(v) = sp.edit().putBoolean("use_screen_timer", v).apply()
+    val useScreenTimer: Boolean get() = true
 
     var manualTradeSeconds: Int
         get() = sp.getInt("manual_trade_sec", 5)
@@ -132,6 +127,16 @@ class Prefs(context: Context) {
     var lastTradeLenSec: Int
         get() = sp.getInt("last_trade_len", 0)
         set(v) = sp.edit().putInt("last_trade_len", v).apply()
+
+    /** Every hour of the last days, see HourLog. */
+    var hourLog: String
+        get() = sp.getString("hour_log", "") ?: ""
+        set(v) = sp.edit().putString("hour_log", v).apply()
+
+    /** The "unlocked" notification for the current lock was sent. */
+    var unlockNotified: Boolean
+        get() = sp.getBoolean("unlock_notified", true)
+        set(v) = sp.edit().putBoolean("unlock_notified", v).apply()
 
     var hourState: com.tradeguard.app.guard.HourGuard.State
         get() = com.tradeguard.app.guard.HourGuard.State(

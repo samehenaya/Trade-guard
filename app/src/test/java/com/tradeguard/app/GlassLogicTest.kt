@@ -88,3 +88,44 @@ class GlassLogicTest {
         assertEquals(5, TradeScreen.findTimerSeconds(items.filter { it.text != "Timer" }, h, b))
     }
 }
+
+class HourLogTest {
+    private val zone = java.time.ZoneId.of("Asia/Jerusalem")
+    private fun at(d: Int, h: Int) = java.time.ZonedDateTime.of(2026, 12, d, h, 0, 0, 0, zone).toInstant().toEpochMilli()
+
+    @org.junit.Test fun recordsHoursAndDays() {
+        var t = ""
+        t = com.tradeguard.app.guard.HourLog.upsert(t, at(8, 14), zone, 100.0, 103.0, "")
+        t = com.tradeguard.app.guard.HourLog.upsert(t, at(8, 14), zone, 999.0, 107.0, "tp")
+        t = com.tradeguard.app.guard.HourLog.upsert(t, at(8, 15), zone, 107.0, 105.0, "")
+        t = com.tradeguard.app.guard.HourLog.upsert(t, at(8, 15), zone, 107.0, 106.0, "")
+        val days = com.tradeguard.app.guard.HourLog.days(t)
+        org.junit.Assert.assertEquals(1, days.size)
+        val d = days[0]
+        org.junit.Assert.assertEquals("2026-12-08", d.day)
+        org.junit.Assert.assertEquals(2, d.hours.size)
+        org.junit.Assert.assertEquals(100.0, d.hours[0].start, 1e-9)   // start kept
+        org.junit.Assert.assertEquals("tp", d.hours[0].reason)
+        org.junit.Assert.assertEquals(6.0, d.pct, 1e-9)
+        org.junit.Assert.assertEquals(1, d.locks)
+        // Old days are dropped.
+        for (day in 1..20) t = com.tradeguard.app.guard.HourLog.upsert(t, java.time.ZonedDateTime.of(2026, 11, day, 10, 0, 0, 0, zone).toInstant().toEpochMilli(), zone, 1.0, 1.0, "")
+        org.junit.Assert.assertEquals(com.tradeguard.app.guard.HourLog.KEEP_DAYS, com.tradeguard.app.guard.HourLog.days(t).size)
+    }
+}
+
+class HourLogTradesTest {
+    @org.junit.Test fun countsTrades() {
+        val zone = java.time.ZoneId.of("UTC")
+        val h = java.time.ZonedDateTime.of(2026, 12, 8, 10, 0, 0, 0, zone).toInstant().toEpochMilli()
+        var t = com.tradeguard.app.guard.HourLog.addTrade("", h, zone, 100.0)
+        t = com.tradeguard.app.guard.HourLog.upsert(t, h, zone, 100.0, 103.0, "")
+        t = com.tradeguard.app.guard.HourLog.addTrade(t, h, zone, 103.0)
+        val d = com.tradeguard.app.guard.HourLog.days(t).single()
+        org.junit.Assert.assertEquals(2, d.trades)
+        org.junit.Assert.assertEquals(100.0, d.start, 1e-9)
+        org.junit.Assert.assertEquals(103.0, d.end, 1e-9)
+        // Old 5-column lines still parse.
+        org.junit.Assert.assertEquals(0, com.tradeguard.app.guard.HourLog.parse("2026-12-08|9|1.0|2.0|tp").single().trades)
+    }
+}
