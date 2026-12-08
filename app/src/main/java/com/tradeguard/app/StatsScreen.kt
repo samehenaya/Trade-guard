@@ -1,11 +1,9 @@
 package com.tradeguard.app
 
-import android.app.Activity
-import android.os.Bundle
+import android.content.Context
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import com.tradeguard.app.core.Prefs
 import com.tradeguard.app.guard.HourGuard
 import com.tradeguard.app.guard.HourLog
@@ -15,45 +13,23 @@ import com.tradeguard.app.watcher.ScreenWatcherService.Companion.money
 import java.time.ZoneId
 import java.util.Locale
 
-/** Statistics: summary of today, today hour by hour, and the last days. Read-only. */
-class StatsActivity : Activity() {
+/** Statistics screen: summary of today, today hour by hour, and the last days. Read-only. */
+class StatsScreen(private val c: Context) {
 
-    private lateinit var col: LinearLayout
+    val view = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+    private val col get() = view
+    private var shown = "\u0000"
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        window.statusBarColor = Ui.BG
-        window.navigationBarColor = Ui.BG
-        col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            val p = dp(this@StatsActivity, 16)
-            setPadding(p, p, p, dp(this@StatsActivity, 32))
-        }
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Ui.BG)
-            isFillViewport = true
-            fitsSystemWindows = true
-            addView(col)
-        })
-    }
-
-    override fun onResume() {
-        super.onResume()
-        build()
-    }
-
-    private fun build() {
-        val c = this
-        col.removeAllViews()
-        val header = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        header.addView(Ui.text(c, "الإحصائيات", 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(Ui.link(c, "رجوع") { finish() })
-        col.addView(header)
-
+    /** Rebuilds only when the record changed. */
+    fun refresh() {
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
-        val days = HourLog.days(Prefs(c).hourLog)
+        val log = Prefs(c).hourLog
+        val key = log + "#" + HourLog.dayOf(now, zone).first
+        if (key == shown) return
+        shown = key
+        col.removeAllViews()
+        val days = HourLog.days(log)
         val todayKey = HourLog.dayOf(now, zone).first
         val today = days.firstOrNull { it.day == todayKey }
 
@@ -118,24 +94,24 @@ class StatsActivity : Activity() {
         })
     }
 
-    private fun stat(title: String, value: String, color: Int = Ui.TEXT) = LinearLayout(this).apply {
+    private fun stat(title: String, value: String, color: Int = Ui.TEXT) = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
-        background = Ui.rounded(this@StatsActivity, Ui.FIELD, 8, Ui.STROKE)
-        val p = dp(this@StatsActivity, 10)
+        background = Ui.rounded(c, Ui.FIELD, 8, Ui.STROKE)
+        val p = dp(c, 10)
         setPadding(p, p, p, p)
-        addView(Ui.text(this@StatsActivity, title, 12f, Ui.MUTED))
-        addView(Ui.text(this@StatsActivity, value, 20f, color, bold = true))
+        addView(Ui.text(c, title, 12f, Ui.MUTED))
+        addView(Ui.text(c, value, 20f, color, bold = true))
     }
 
-    private fun row(title: String, sub: String, p: Double) = LinearLayout(this).apply {
+    private fun row(title: String, sub: String, p: Double) = LinearLayout(c).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(this@StatsActivity, 6), 0, dp(this@StatsActivity, 6))
-        val texts = LinearLayout(this@StatsActivity).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(Ui.text(this@StatsActivity, title, 15f))
-        texts.addView(Ui.text(this@StatsActivity, sub, 12f, Ui.MUTED))
+        setPadding(0, dp(c, 6), 0, dp(c, 6))
+        val texts = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(Ui.text(c, title, 15f))
+        texts.addView(Ui.text(c, sub, 12f, Ui.MUTED))
         addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(Ui.text(this@StatsActivity, String.format(Locale.US, "%+.2f%%", p), 16f, color(p), bold = true))
+        addView(Ui.text(c, String.format(Locale.US, "%+.2f%%", p), 16f, color(p), bold = true))
     }
 
     private fun color(p: Double) = if (p > 0) Ui.GREEN else if (p < 0) Ui.RED else Ui.TEXT

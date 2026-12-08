@@ -27,10 +27,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".StatsActivity"
-            android:exported="false" />
-
         <!-- Screen Watcher: reads the Quotex screen text. Read-only: it never clicks or types. -->
         <service
             android:name=".watcher.ScreenWatcherService"
