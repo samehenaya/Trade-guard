@@ -112,9 +112,13 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("last_timer_sec", v).apply()
 
     /** Whether the Buy/Sell buttons were found on the last Quotex screen. */
-    var buttonsFound: Boolean
-        get() = sp.getBoolean("buttons_found", false)
-        set(v) = sp.edit().putBoolean("buttons_found", v).apply()
+    var buttonsSeenAt: Long
+        get() = sp.getLong("buttons_seen_at", 0L)
+        set(v) = sp.edit().putLong("buttons_seen_at", v).apply()
+
+    /** Buttons were seen on a Quotex screen in the last 30 minutes (other Quotex pages have none). */
+    val buttonsFound: Boolean
+        get() = System.currentTimeMillis() - buttonsSeenAt < 30 * 60_000L
 
     val tradeSeconds: Int
         get() = if (useScreenTimer && lastTimerSeconds > 0) lastTimerSeconds else manualTradeSeconds

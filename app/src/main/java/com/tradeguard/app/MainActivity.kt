@@ -638,8 +638,18 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val apk = Updater.download(this, r)
-                runOnUiThread { updateText.text = "عم ركّب التحديث. إذا سألك، اضغط تحديث." }
-                Updater.install(this, apk)
+                runOnUiThread {
+                    try {
+                        Updater.install(this, apk)
+                        updating = false
+                        updateText.text = "اضغط تحديث بالشاشة اللي طلعت. إذا علّق، طفّي فحص حماية جوجل وجرّب كمان مرة."
+                        updateButton.text = "ركّب كمان مرة"
+                        updateButton.setOnClickListener { Updater.install(this, apk) }
+                        updateButton.visibility = View.VISIBLE
+                    } catch (e: Exception) {
+                        updateFailed(e.message ?: "")
+                    }
+                }
             } catch (e: Exception) {
                 runOnUiThread { updateFailed(e.message ?: "") }
             }

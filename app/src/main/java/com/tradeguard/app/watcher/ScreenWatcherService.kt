@@ -106,7 +106,7 @@ class ScreenWatcherService : AccessibilityService() {
         val words = TradeScreen.words(prefs.buttonWords)
         val box = TradeScreen.findButtons(scan.texts, screenHeight, words)
         if (box != null) buttons = Rect(box.left, box.top, box.right, box.bottom)
-        prefs.buttonsFound = box != null
+        if (box != null) prefs.buttonsSeenAt = System.currentTimeMillis()
         TradeScreen.findTimerSeconds(scan.texts, screenHeight, box)?.let {
             if (it != prefs.lastTimerSeconds) prefs.lastTimerSeconds = it
             // Keep the manual field in step with Quotex, so it is right if reading stops later.

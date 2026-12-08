@@ -1,9 +1,7 @@
 package com.tradeguard.app.update
 
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.os.Build
 import org.json.JSONObject
 import java.io.File
@@ -47,29 +45,16 @@ object Updater {
         return f
     }
 
+    /**
+     * Hands the APK to the phone's own installer screen (the same one the browser uses).
+     * The PackageInstaller session way was refused on MIUI ("INSTALL_FAILED_ABORTED: Permission denied").
+     */
     fun install(c: Context, apk: File) {
-        val pi = c.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-            setAppPackageName(c.packageName)
-            setSize(apk.length())
-            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-        }
-        val id = pi.createSession(params)
-        pi.openSession(id).use { s ->
-            s.openWrite("base.apk", 0, apk.length()).use { out ->
-                apk.inputStream().use { it.copyTo(out) }
-                s.fsync(out)
-            }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            // The result goes to the open main screen (not a background receiver): MIUI blocks
-            // confirm screens started from the background, which aborts the install.
-            val result = Intent(c, com.tradeguard.app.MainActivity::class.java)
-                .setAction(ACTION_INSTALL_RESULT)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val pending = PendingIntent.getActivity(c, id, result, flags)
-            s.commit(pending.intentSender)
-        }
+        val uri = android.net.Uri.parse("content://${c.packageName}.apk/update.apk")
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        c.startActivity(view)
     }
 
     private fun get(url: String) = (URL(url).openConnection() as HttpURLConnection).run {
