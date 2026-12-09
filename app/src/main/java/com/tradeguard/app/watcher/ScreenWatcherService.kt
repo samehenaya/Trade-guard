@@ -57,11 +57,22 @@ class ScreenWatcherService : AccessibilityService() {
     private var lastActiveCheckAt = 0L
     private var lastActiveResult = false
     private val tickRunnable = Runnable { tick() }
+    private var testUntil = 0L
+    private var lastDiagAt = 0L
+    private var lastFrontPkg = ""
+    private var lastFrontWhy = ""
+
+    /** Setup button: show the lock glass for 15 s over whatever is on screen. */
+    fun startGlassTest() {
+        testUntil = SystemClock.elapsedRealtime() + 15_000L
+        ensureTicking()
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         Notifier.ensureChannel(this)
         overlay = GlassOverlay(this)
+        instance = this
         Prefs(this).let { p ->
             p.hourLog = HourLog.sanitize(p.hourLog, p.hourTpPct, p.hourSlPct)
             // A misread start balance (below $1) also undoes the lock it caused.
@@ -373,15 +384,31 @@ class ScreenWatcherService : AccessibilityService() {
         val hourLocked = prefs.hourLockEnabled && HourGuard.isLocked(hs, now)
         val pressLeft = pressUntil - SystemClock.elapsedRealtime()
         val pressActive = prefs.pressLockEnabled && pressLeft > 0
+        val testLeft = testUntil - SystemClock.elapsedRealtime()
+        if (testLeft > 0) {
+            overlay.hidePress()
+            overlay.showLock(
+                title = L.t("تجربة الزجاج", "Glass test"),
+                body = L.t("إذا شايف هاد فوق كيوتكس وما بتقدر تكبس، القفل شغّال.", "If you see this over Quotex and cannot press, the lock works.") + "\n" + ((testLeft + 999) / 1000) + " s",
+                titleColor = com.tradeguard.app.ui.Ui.PRIMARY,
+                onLeave = { testUntil = 0L; overlay.hideLock() },
+            )
+            writeGlassDiag(prefs, hourLocked, null)
+            ticking = true
+            handler.postDelayed(tickRunnable, TICK_MS)
+            return
+        }
         if (!hourLocked && !prefs.unlockNotified && hs.lockUntil in 1..now) {
             prefs.unlockNotified = true
             Notifier.show(this, L.t("انفتح القفل", "Unlocked"), L.t("بلّشت ساعة جديدة. بتقدر ترجع تتداول بانضباط.", "A new hour started. You can trade again, with discipline."))
         }
         if (!hourLocked && !pressActive) {
             overlay.hideAll()
+            writeGlassDiag(prefs, false, null)
             return
         }
         val front = quotexInFront(prefs)
+        writeGlassDiag(prefs, hourLocked, front)
         if (hourLocked && front) {
             val left = (hs.lockUntil - now) / 1000
             val tp = hs.reason == HourGuard.TP
@@ -404,6 +431,21 @@ class ScreenWatcherService : AccessibilityService() {
         handler.postDelayed(tickRunnable, TICK_MS)
     }
 
+    private fun writeGlassDiag(prefs: Prefs, locked: Boolean, front: Boolean?) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastDiagAt < 1000L) return
+        lastDiagAt = now
+        prefs.glassDiag = buildString {
+            append(clock(System.currentTimeMillis())).append(" · ")
+            append(if (locked) "locked" else "open")
+            append(" · front=").append(front?.toString() ?: "-")
+            append(" · ").append(lastFrontPkg).append(' ').append(lastFrontWhy)
+            append(" · glass=").append(if (overlay.lockShowing) "shown" else "none")
+            if (overlay.mode.isNotEmpty()) append('(').append(overlay.mode).append(')')
+            if (overlay.lastError.isNotEmpty()) append(" · err=").append(overlay.lastError.take(120))
+        }
+    }
+
     /** Root of the app window under our glass: never our own overlay windows. */
     private fun appRoot(): AccessibilityNodeInfo? {
         try {
@@ -416,12 +458,14 @@ class ScreenWatcherService : AccessibilityService() {
     }
 
     private fun quotexInFront(prefs: Prefs): Boolean {
-        val root = appRoot() ?: return overlay.lockShowing
+        val root = appRoot()
+        if (root == null) { lastFrontPkg = "?"; lastFrontWhy = "no window"; return overlay.lockShowing }
         val pkg = root.packageName?.toString() ?: return overlay.lockShowing
-        if (pkg == packageName) return false
+        lastFrontPkg = pkg
+        if (pkg == packageName) { lastFrontWhy = "own app"; return false }
         if (isBrowser(pkg)) {
             val now = SystemClock.elapsedRealtime()
-            if (pkg == quotexPagePkg && quotexPageAt > 0 && now - quotexPageAt < PAGE_FRESH_MS) return true
+            if (pkg == quotexPagePkg && quotexPageAt > 0 && now - quotexPageAt < PAGE_FRESH_MS) { lastFrontWhy = "page fresh"; return true }
             // Chrome does not always send events (a still page, or our glass on top), so look ourselves.
             if (now - lastActiveCheckAt < ACTIVE_CHECK_MS) return lastActiveResult && pkg == quotexPagePkg
             lastActiveCheckAt = now
@@ -431,11 +475,13 @@ class ScreenWatcherService : AccessibilityService() {
             val box = TradeScreen.findButtons(scan.texts, h, TradeScreen.words(prefs.buttonWords))
             val isQuotex = scan.mentionsKeyword(prefs.keywords) || (box != null && TradeScreen.findTimerSeconds(scan.texts, h, box) != null)
             lastActiveResult = isQuotex
+            lastFrontWhy = "scan n=${scan.nodes} kw=${scan.mentionsKeyword(prefs.keywords)} btn=${box != null}"
             quotexPagePkg = pkg
             quotexPageAt = if (isQuotex) now else 0L
             if (isQuotex && box != null) buttons = Rect(box.left, box.top, box.right, box.bottom)
             return isQuotex
         }
+        lastFrontWhy = "app"
         return pkg == quotexPkg || pkg in prefs.watchedPackages
     }
 
@@ -481,7 +527,13 @@ class ScreenWatcherService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
     companion object {
+        @Volatile var instance: ScreenWatcherService? = null
         private const val SCAN_INTERVAL_MS = 700L
         private const val TICK_MS = 250L
         private const val PAGE_FRESH_MS = 4000L

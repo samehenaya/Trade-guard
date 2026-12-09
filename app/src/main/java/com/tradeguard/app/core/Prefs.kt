@@ -35,6 +35,10 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString(KEY_RECENT, v).apply()
 
     /** Short report of what the watcher saw in the Quotex window. */
+    var glassDiag: String
+        get() = sp.getString("glass_diag", "") ?: ""
+        set(v) = sp.edit().putString("glass_diag", v).apply()
+
     var lastDiagnostics: String
         get() = sp.getString(KEY_DIAG, "") ?: ""
         set(v) = sp.edit().putString(KEY_DIAG, v).apply()

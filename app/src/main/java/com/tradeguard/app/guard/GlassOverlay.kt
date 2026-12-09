@@ -31,6 +31,21 @@ class GlassOverlay(private val service: AccessibilityService) {
 
     val lockShowing get() = lockView != null
 
+    /** Last reason a glass window could not be added (shown in Setup). */
+    var lastError: String = ""
+    /** Which window type worked: "a11y" or "app". */
+    var mode: String = ""
+
+    /** Adds a window: accessibility overlay first, then the normal "draw over apps" overlay. */
+    private fun add(v: View, p: WindowManager.LayoutParams): Boolean {
+        try { wm.addView(v, p); mode = "a11y"; lastError = ""; return true } catch (e: Exception) { lastError = "a11y: " + e.javaClass.simpleName + " " + (e.message ?: "") }
+        if (Build.VERSION.SDK_INT >= 26 && android.provider.Settings.canDrawOverlays(service)) {
+            p.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            try { wm.addView(v, p); mode = "app"; return true } catch (e: Exception) { lastError += " | app: " + e.javaClass.simpleName }
+        }
+        return false
+    }
+
     private fun params(w: Int, h: Int) = WindowManager.LayoutParams(
         w, h,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -61,7 +76,7 @@ class GlassOverlay(private val service: AccessibilityService) {
                 text = label
             }
             val p = params(area.width(), area.height()).apply { x = area.left; y = area.top }
-            try { wm.addView(t, p); pressView = t } catch (e: Exception) { return }
+            if (add(t, p)) pressView = t else return
         } else {
             v.text = label
             val p = v.layoutParams as WindowManager.LayoutParams
@@ -109,10 +124,9 @@ class GlassOverlay(private val service: AccessibilityService) {
             root.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply {
                 val m = dp(c, Tokens.SPACE_6); leftMargin = m; rightMargin = m
             })
-            try {
-                wm.addView(root, params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))
+            if (add(root, params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))) {
                 lockView = root; lockTitle = t; lockBody = b
-            } catch (e: Exception) { return }
+            } else return
         }
         lockTitle?.apply { text = title; setTextColor(titleColor) }
         lockBody?.text = body

@@ -104,6 +104,7 @@ class MainActivity : Activity() {
     private lateinit var pkgInput: EditText
     private lateinit var debugInfo: TextView
     private lateinit var diagInfo: TextView
+    private lateinit var glassInfo: TextView
     private var shownRecent = "\u0000"
 
     private var latest: Updater.Release? = null
@@ -520,6 +521,15 @@ class MainActivity : Activity() {
             toggle.text = if (showIt) L.t("إخفاء الفحص ▴", "Hide diagnostics ▴") else L.t("إظهار الفحص ▾", "Show diagnostics ▾")
         }
         toggle.setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_4), 0, 0)
+        col.addView(Ui.outline(c, L.t("جرّب زجاج القفل (15 ثانية)", "Test the lock glass (15 s)"), Ui.PRIMARY) {
+            val s = com.tradeguard.app.watcher.ScreenWatcherService.instance
+            if (s == null) toast(L.t("شغّل مراقب الشاشة أول", "Turn on the screen watcher first"))
+            else { s.startGlassTest(); toast(L.t("روح هلأ على كيوتكس وجرب تكبس", "Go to Quotex now and try to press")) }
+        })
+        col.addView(Ui.outline(c, L.t("السماح بالظهور فوق التطبيقات", "Allow display over other apps")) {
+            try { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) { }
+        })
+        glassInfo = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED); col.addView(glassInfo)
         col.addView(toggle)
         advanced.addView(Ui.outline(c, L.t("جرّب الإشعار", "Test notification")) {
             if (!Notifier.canNotify(this)) toast(L.t("لازم تسمح بالإشعارات أول", "Allow notifications first"))
@@ -554,6 +564,7 @@ class MainActivity : Activity() {
         notifText.text = if (n) L.t("الإشعارات مسموحة", "Notifications allowed") else L.t("الإشعارات ممنوعة", "Notifications blocked")
         notifLink.visibility = if (n) View.GONE else View.VISIBLE
         debugInfo.text = prefs.lastCandidates.ifEmpty { L.t("لسا ولا شي. افتح كيوتكس.", "Nothing yet. Open Quotex.") }
+        glassInfo.text = L.t("فحص الزجاج: ", "Glass check: ") + prefs.glassDiag.ifEmpty { "-" }
         diagInfo.text = prefs.lastDiagnostics.ifEmpty { L.t("لسا ما شاف شاشة كيوتكس.", "Has not seen the Quotex screen yet.") }
         refreshApps()
     }
