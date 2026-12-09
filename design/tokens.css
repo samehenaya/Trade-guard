@@ -1,0 +1,169 @@
+/*
+ * Trade Assistant design tokens: the single source of truth for every colour, size,
+ * font, radius, shadow and motion value. Style is modelled on Binance's public UI
+ * (style only: no Binance logo, name, icons, illustrations or copy).
+ *
+ * Where each value came from is in design/binance_extraction.md:
+ *   [S]  = read from a published extraction of binance.com (secondary source)
+ *   [F]  = fallback from the brief, not confirmed by any source ("not found")
+ *   [A]  = app-specific (Android standard size or this app's own need)
+ *
+ * Theme: <html data-theme="dark|light">. Default is dark. With no data-theme set,
+ * prefers-color-scheme decides.
+ *
+ * Android: stage 3 generates res/values/tokens.xml and Kotlin constants from this file;
+ * do not edit those by hand.
+ */
+
+/* ---------- Fonts (IBM Plex: open licence stand-in for Binance's own font) ---------- */
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: url("fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-display: swap; src: url("fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-display: swap; src: url("fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 400; font-display: swap; src: url("fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 500; font-display: swap; src: url("fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 600; font-display: swap; src: url("fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2") format("woff2"); }
+
+:root {
+  /* ---------- Type families ---------- */
+  --font-sans: "IBM Plex Sans", "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-arabic: "IBM Plex Sans Arabic", "IBM Plex Sans", Tahoma, sans-serif;
+  --font-numeric-features: "tnum" 1;            /* tabular figures for every number [S] */
+
+  /* ---------- Type scale: size / weight / line-height / letter-spacing [S] ---------- */
+  --type-display-size: 32px;  --type-display-weight: 600;  --type-display-lh: 1.2;   --type-display-ls: 0;
+  --type-title-lg-size: 24px; --type-title-lg-weight: 600; --type-title-lg-lh: 1.3;  --type-title-lg-ls: 0;
+  --type-title-md-size: 20px; --type-title-md-weight: 600; --type-title-md-lh: 1.35; --type-title-md-ls: 0;
+  --type-title-sm-size: 16px; --type-title-sm-weight: 600; --type-title-sm-lh: 1.4;  --type-title-sm-ls: 0;
+  --type-body-md-size: 14px;  --type-body-md-weight: 400;  --type-body-md-lh: 1.5;   --type-body-md-ls: 0;
+  --type-body-sm-size: 13px;  --type-body-sm-weight: 400;  --type-body-sm-lh: 1.5;   --type-body-sm-ls: 0;
+  --type-caption-size: 12px;  --type-caption-weight: 500;  --type-caption-lh: 1.4;   --type-caption-ls: 0;
+  --type-micro-size: 11px;    --type-micro-weight: 500;    --type-micro-lh: 1.2;     --type-micro-ls: 0;
+  --type-button-size: 14px;   --type-button-weight: 600;   --type-button-lh: 1;      --type-button-ls: 0;
+  --type-nav-size: 14px;      --type-nav-weight: 500;      --type-nav-lh: 1.4;       --type-nav-ls: 0;
+  --type-num-xl-size: 40px;   --type-num-xl-weight: 600;   --type-num-xl-lh: 1.1;    --type-num-xl-ls: -0.3px; /* source says 700; capped at 600 by the brief */
+  --type-num-md-size: 16px;   --type-num-md-weight: 500;   --type-num-md-lh: 1.4;    --type-num-md-ls: 0;
+  --type-num-sm-size: 14px;   --type-num-sm-weight: 500;   --type-num-sm-lh: 1.4;    --type-num-sm-ls: 0;
+
+  /* ---------- Spacing: 4 px grid [S] ---------- */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-6: 24px; --space-8: 32px; --space-12: 48px;
+
+  /* ---------- Radius [S] (sheet 16 = [F]) ---------- */
+  --radius-xs: 2px;   /* micro tags */
+  --radius-sm: 4px;   /* inputs, small chips, trade buttons */
+  --radius-md: 6px;
+  --radius-lg: 8px;   /* buttons, cards, tabs */
+  --radius-xl: 12px;  /* large cards, sheets */
+  --radius-sheet: 16px;
+  --radius-pill: 9999px;
+
+  /* ---------- Sizes ---------- */
+  --control-h-sm: 32px;   /* [F] */
+  --control-h-md: 40px;   /* [S] primary button, inputs */
+  --control-h-lg: 48px;   /* [F] phone primary button / input */
+  --control-h-xs: 28px;   /* [S] small pill button */
+  --row-h-web: 40px;      /* [S] 12 px vertical padding + 14 px text ≈ 40 */
+  --row-h-phone: 48px;    /* [F] */
+  --appbar-h-web: 64px;   /* [S] */
+  --appbar-h-phone: 56px; /* [A] Android standard; Binance phone value not found */
+  --bottomnav-h: 56px;    /* [A] not found */
+  --icon-sm: 16px; --icon-md: 20px; --icon-lg: 24px;
+  --icon-stroke: 1.75px;  /* [F] 1.5–2 px outline icons */
+  --border-w: 1px;
+
+  /* ---------- Motion [S] ---------- */
+  --motion-fast: 100ms;
+  --motion-standard: 180ms;
+  --motion-slow: 280ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---------- Fixed colours (same in both themes) ---------- */
+  --c-primary: #FCD535;           /* [S] yellow: primary buttons, active tab, robot */
+  --c-primary-hover: #F0B90B;     /* [S] brand yellow; also the pressed state per source */
+  --c-primary-pressed: #F0B90B;   /* [S] brief said #C99400: not found */
+  --c-on-primary: #181A20;        /* [S] text on yellow */
+  --c-up: #0ECB81;                /* [S] buy / price up */
+  --c-down: #F6465D;              /* [S] sell / price down */
+  --c-info: #3B82F6;              /* [S] brief said #1E80FF: not found */
+  --c-warn: #F0B90B;              /* [A] reuses brand yellow */
+  --c-on-color: #FFFFFF;          /* [A] text/knob on green, red and switch */
+}
+
+/* ---------- Dark theme (default) ---------- */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --c-bg: #0B0E11;                /* [S] page */
+  --c-surface-1: #181A20;         /* [F] raised (brief); used for app bar / nav */
+  --c-surface-2: #1E2329;         /* [S] card */
+  --c-surface-3: #2B3139;         /* [S] higher surface, secondary button, input */
+  --c-border: #2B3139;            /* [S] 1 px hairline */
+  --c-border-strong: #373C45;     /* [F] not found */
+  --c-text-1: #EAECEF;            /* [S] primary text */
+  --c-text-strong: #FFFFFF;       /* [S] headlines */
+  --c-text-2: #848E9C;            /* [F] brief; source lists #707A8A / #929AA5 */
+  --c-text-3: #5E6673;            /* [F] disabled, not found */
+  --c-primary-disabled: #3A3A1F;  /* [S] */
+  --c-overlay: rgba(0, 0, 0, 0.6);/* [A] scrim behind sheets */
+  --c-up-soft: rgba(14, 203, 129, 0.12);
+  --c-down-soft: rgba(246, 70, 93, 0.12);
+  --c-primary-soft: rgba(252, 213, 53, 0.12);
+  --c-info-soft: rgba(59, 130, 246, 0.12);
+  --c-chart-grid: var(--c-border);
+  --c-skeleton: #2B3139;
+  --c-nav-active: #FCD535;        /* [A] active bottom tab */
+  --c-switch-off: #2B3139;        /* [A] */
+  --shadow-none: none;
+  --shadow-1: 0 8px 24px -8px rgba(0, 0, 0, 0.20);   /* [S] standard */
+  --shadow-2: 0 16px 32px -16px rgba(0, 0, 0, 0.30); /* [S] elevated: sheets, menus */
+  --focus-ring: 0 0 0 2px rgba(59, 130, 246, 0.50);  /* [S] */
+}
+
+/* ---------- Light theme ---------- */
+[data-theme="light"] {
+  color-scheme: light;
+  --c-bg: #FFFFFF;                /* [S] */
+  --c-surface-1: #FAFAFA;         /* [S] */
+  --c-surface-2: #FFFFFF;         /* [A] cards sit on white, separated by border */
+  --c-surface-3: #F5F5F5;         /* [S] muted inputs, secondary button */
+  --c-border: #EAECEF;            /* [S] */
+  --c-border-strong: #CDD1D6;     /* [S] */
+  --c-text-1: #181A20;            /* [S] brief said #1E2329 */
+  --c-text-strong: #181A20;
+  --c-text-2: #707A8A;            /* [S] */
+  --c-text-3: #CDD1D6;            /* [F] disabled text not found; reuses border-strong */
+  --c-primary-disabled: #F5F5F5;  /* [F] not found */
+  --c-overlay: rgba(0, 0, 0, 0.4);
+  --c-up-soft: rgba(14, 203, 129, 0.12);
+  --c-down-soft: rgba(246, 70, 93, 0.12);
+  --c-primary-soft: rgba(252, 213, 53, 0.20);
+  --c-info-soft: rgba(59, 130, 246, 0.10);
+  --c-chart-grid: var(--c-border);
+  --c-skeleton: #EAECEF;
+  --c-nav-active: #181A20;        /* [A] yellow on white is unreadable; dark text instead */
+  --c-switch-off: #CDD1D6;        /* [A] */
+  --shadow-none: none;
+  --shadow-1: 0 3px 5px 0 rgba(32, 32, 37, 0.05);    /* [S] */
+  --shadow-2: 0 8px 24px -8px rgba(32, 32, 37, 0.12);/* [F] */
+  --focus-ring: 0 0 0 2px rgba(59, 130, 246, 0.50);
+}
+
+/* No data-theme set: follow the device */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --c-bg: #FFFFFF; --c-surface-1: #FAFAFA; --c-surface-2: #FFFFFF; --c-surface-3: #F5F5F5;
+    --c-border: #EAECEF; --c-border-strong: #CDD1D6;
+    --c-text-1: #181A20; --c-text-strong: #181A20; --c-text-2: #707A8A; --c-text-3: #CDD1D6;
+    --c-primary-disabled: #F5F5F5; --c-overlay: rgba(0, 0, 0, 0.4);
+    --c-primary-soft: rgba(252, 213, 53, 0.20); --c-info-soft: rgba(59, 130, 246, 0.10);
+    --c-skeleton: #EAECEF; --c-nav-active: #181A20; --c-switch-off: #CDD1D6;
+    --shadow-1: 0 3px 5px 0 rgba(32, 32, 37, 0.05);
+    --shadow-2: 0 8px 24px -8px rgba(32, 32, 37, 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0ms; --motion-standard: 0ms; --motion-slow: 0ms; }
+}

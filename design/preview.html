@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Guard design preview</title>
+<meta name="claude:search" content="One-page design system preview for the Trade Guard Android app: every component (app bar, bottom tabs, buttons, inputs, tabs, chips, toggles, cards, trade table, candle chart, sheet, toast, empty, loading and error states) shown side by side in dark and light themes. Switch between English and Arabic right-to-left. Compact dark trading-terminal style with yellow accents and a blinking robot logo.">
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* VOICE: a trading terminal's spec sheet, compact and exact.
+   IDEA: the app's own screens taken apart into labelled parts, dark and light side by side.
+   PICTURE: the robot app bar and a live hour card at the top of each theme column.
+   COLOUR and TYPE: only tokens.css values; IBM Plex Sans / Arabic, tabular numbers.
+   LAYOUT: two theme columns on desktop, stacked on a phone; 390 px column width. */
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--c-bg);color:var(--c-text-1);font-family:var(--font-sans);font-size:var(--type-body-md-size);line-height:var(--type-body-md-lh);overflow-x:clip}
+:lang(ar) body,[dir=rtl]{font-family:var(--font-arabic)}
+.top{display:flex;flex-wrap:wrap;gap:var(--space-4);align-items:center;justify-content:space-between;padding:var(--space-4) var(--space-6);border-bottom:var(--border-w) solid var(--c-border);background:var(--c-surface-1)}
+.top h1{margin:0;font-size:var(--type-title-md-size);font-weight:var(--type-title-md-weight);line-height:var(--type-title-md-lh);display:flex;gap:var(--space-3);align-items:center}
+.top p{margin:0;color:var(--c-text-2);font-size:var(--type-caption-size)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:0}
+.col{background:var(--c-bg);color:var(--c-text-1);padding:var(--space-6) var(--space-4) var(--space-12);border-inline-end:var(--border-w) solid var(--c-border)}
+.col>h2{margin:0 0 var(--space-4);font-size:var(--type-caption-size);font-weight:var(--type-caption-weight);color:var(--c-text-2)}
+.phone{max-width:390px;margin-inline:auto;display:flex;flex-direction:column;gap:var(--space-6)}
+.sec>h3{margin:0 0 var(--space-2);font-size:var(--type-caption-size);font-weight:var(--type-caption-weight);color:var(--c-text-2)}
+.num{font-feature-settings:var(--font-numeric-features);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.robot{width:28px;height:28px;color:var(--c-primary);flex:none}
+.robot .eye{transform-box:fill-box;transform-origin:50% 50%}
+.robot .r{animation:blinkR 17s infinite}.robot .l{animation:blinkL 17s infinite}
+@keyframes blinkR{0%,14%{transform:scaleY(1)}14.8%{transform:scaleY(.08)}15.6%{transform:scaleY(1)}16.4%{transform:scaleY(.08)}17.2%,61%{transform:scaleY(1)}61.8%{transform:scaleY(.08)}62.6%{transform:scaleY(1)}63.4%{transform:scaleY(.08)}64.2%,86%{transform:scaleY(1)}86.8%{transform:scaleY(.08)}87.6%{transform:scaleY(1)}88.4%{transform:scaleY(.08)}89.2%,100%{transform:scaleY(1)}}
+@keyframes blinkL{0%,14%{transform:scaleY(1)}14.8%{transform:scaleY(.08)}15.6%{transform:scaleY(1)}16.4%{transform:scaleY(.08)}17.2%,38%{transform:scaleY(1)}38.8%{transform:scaleY(.08)}40.5%,61%{transform:scaleY(1)}61.8%{transform:scaleY(.08)}62.6%{transform:scaleY(1)}63.4%{transform:scaleY(.08)}64.2%,86%{transform:scaleY(1)}86.8%{transform:scaleY(.08)}87.6%{transform:scaleY(1)}88.4%{transform:scaleY(.08)}89.2%,100%{transform:scaleY(1)}}
+.paused .robot .eye{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.robot .eye{animation:none}}
+/* app bar + bottom nav */
+.appbar{height:var(--appbar-h-phone);display:flex;align-items:center;gap:var(--space-3);padding-inline:var(--space-4);background:var(--c-surface-1);border:var(--border-w) solid var(--c-border);border-radius:var(--radius-lg) var(--radius-lg) 0 0}
+.appbar b{font-size:var(--type-title-sm-size);font-weight:var(--type-title-sm-weight);flex:1}
+.ib{width:44px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:var(--c-text-2);border-radius:var(--radius-pill);cursor:pointer;transition:background var(--motion-fast) var(--ease-standard)}
+.ib:hover{background:var(--c-surface-3)}
+.ico{width:var(--icon-lg);height:var(--icon-lg);fill:none;stroke:currentColor;stroke-width:var(--icon-stroke);stroke-linecap:round;stroke-linejoin:round}
+.bnav{height:var(--bottomnav-h);display:grid;grid-template-columns:repeat(4,1fr);background:var(--c-surface-1);border:var(--border-w) solid var(--c-border);border-radius:0 0 var(--radius-lg) var(--radius-lg)}
+.bnav button{border:0;background:none;color:var(--c-text-2);font:inherit;font-size:var(--type-micro-size);font-weight:var(--type-micro-weight);display:grid;justify-items:center;align-content:center;gap:2px;cursor:pointer}
+.bnav button .ico{width:var(--icon-md);height:var(--icon-md)}
+.bnav button[aria-current]{color:var(--c-nav-active)}
+.screen{background:var(--c-bg);border-inline:var(--border-w) solid var(--c-border);padding:var(--space-4);display:grid;gap:var(--space-3)}
+/* cards */
+.card{background:var(--c-surface-2);border:var(--border-w) solid var(--c-border);border-radius:var(--radius-lg);padding:var(--space-4)}
+.card h4{margin:0 0 var(--space-3);font-size:var(--type-title-sm-size);font-weight:var(--type-title-sm-weight);line-height:var(--type-title-sm-lh);display:flex;justify-content:space-between;align-items:center;gap:var(--space-2)}
+.lbl{color:var(--c-text-2);font-size:var(--type-caption-size);font-weight:var(--type-caption-weight)}
+.big{font-size:var(--type-num-xl-size);font-weight:var(--type-num-xl-weight);line-height:var(--type-num-xl-lh);letter-spacing:var(--type-num-xl-ls)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3);margin-top:var(--space-3)}
+.kv .num{font-size:var(--type-num-md-size);font-weight:var(--type-num-md-weight)}
+.bar{position:relative;height:var(--space-2);border-radius:var(--radius-pill);background:var(--c-surface-3);margin-top:var(--space-4);overflow:hidden}
+.bar i{position:absolute;inset-block:0;inset-inline-start:0;background:var(--c-up);border-radius:inherit}
+.barl{display:flex;justify-content:space-between;margin-top:var(--space-1)}
+.up{color:var(--c-up)}.down{color:var(--c-down)}.muted{color:var(--c-text-2)}
+/* buttons */
+.row{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}
+.btn{height:var(--control-h-md);padding:0 var(--space-6);border:0;border-radius:var(--radius-lg);font:inherit;font-size:var(--type-button-size);font-weight:var(--type-button-weight);line-height:var(--type-button-lh);cursor:pointer;transition:background var(--motion-fast) var(--ease-standard)}
+.btn.sm{height:var(--control-h-sm);padding:0 var(--space-4)}.btn.lg{height:var(--control-h-lg);width:100%}
+.btn.pri{background:var(--c-primary);color:var(--c-on-primary)}.btn.pri:hover{background:var(--c-primary-hover)}.btn.pri:active{background:var(--c-primary-pressed)}
+.btn.sec{background:var(--c-surface-3);color:var(--c-text-1)}
+.btn.buy{background:var(--c-up);color:var(--c-on-color);border-radius:var(--radius-sm)}
+.btn.sell{background:var(--c-down);color:var(--c-on-color);border-radius:var(--radius-sm)}
+.btn:disabled{background:var(--c-primary-disabled);color:var(--c-text-3);cursor:not-allowed}
+.btn:focus-visible,.ib:focus-visible,input:focus-visible,.tg:focus-visible{outline:0;box-shadow:var(--focus-ring)}
+.link{color:var(--c-info);background:none;border:0;font:inherit;font-weight:500;cursor:pointer;padding:0}
+/* inputs */
+.field{display:grid;gap:var(--space-1)}
+.inp{display:flex;align-items:center;height:var(--control-h-lg);background:var(--c-surface-3);border:var(--border-w) solid transparent;border-radius:var(--radius-sm);padding-inline:var(--space-4)}
+.inp:focus-within{border-color:var(--c-primary)}
+.inp input{flex:1;border:0;background:none;color:var(--c-text-1);font:inherit;font-size:16px;outline:0;width:100%}
+.inp .unit{color:var(--c-text-2)}
+.inp.err{border-color:var(--c-down)}
+.step{display:flex;gap:var(--space-2);align-items:center}
+.step .inp{flex:1;text-align:center}
+.step .btn{width:var(--control-h-lg);height:var(--control-h-lg);padding:0;font-size:20px}
+/* tabs, chips, badges, toggle */
+.tabs{display:flex;gap:var(--space-6);border-bottom:var(--border-w) solid var(--c-border)}
+.tabs button{background:none;border:0;padding:var(--space-2) 0;color:var(--c-text-2);font:inherit;font-weight:var(--type-nav-weight);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected=true]{color:var(--c-text-1);border-color:var(--c-primary)}
+.seg{display:inline-flex;background:var(--c-surface-3);border-radius:var(--radius-sm);padding:2px}
+.seg button{border:0;background:none;color:var(--c-text-2);font:inherit;font-size:var(--type-caption-size);font-weight:500;height:28px;padding:0 var(--space-3);border-radius:var(--radius-xs);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--c-surface-2);color:var(--c-text-1)}
+.chip{display:inline-flex;align-items:center;gap:var(--space-1);height:24px;padding:0 var(--space-2);border-radius:var(--radius-sm);font-size:var(--type-caption-size);font-weight:500;background:var(--c-surface-3);color:var(--c-text-1)}
+.chip.up{background:var(--c-up-soft);color:var(--c-up)}.chip.down{background:var(--c-down-soft);color:var(--c-down)}
+.chip.pri{background:var(--c-primary-soft);color:var(--c-text-1)}.chip.info{background:var(--c-info-soft);color:var(--c-info)}
+.badge{min-width:18px;height:18px;padding:0 5px;border-radius:var(--radius-pill);background:var(--c-down);color:var(--c-on-color);font-size:var(--type-micro-size);font-weight:600;display:inline-grid;place-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--c-up);display:inline-block}
+.tg{position:relative;width:36px;height:20px;border-radius:var(--radius-pill);background:var(--c-switch-off);border:0;cursor:pointer;transition:background var(--motion-standard) var(--ease-standard);flex:none}
+.tg::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:16px;height:16px;border-radius:50%;background:var(--c-text-strong);transition:inset-inline-start var(--motion-standard) var(--ease-standard)}
+[data-theme=light] .tg::after{background:var(--c-on-color);box-shadow:var(--shadow-1)}
+.tg[aria-checked=true]{background:var(--c-primary)}.tg[aria-checked=true]::after{inset-inline-start:18px}
+.list{display:grid}
+.li{display:flex;align-items:center;gap:var(--space-3);min-height:var(--row-h-phone);border-bottom:var(--border-w) solid var(--c-border)}
+.li:last-child{border-bottom:0}.li span:first-of-type{flex:1}
+/* table */
+table{width:100%;border-collapse:collapse;font-size:var(--type-body-sm-size)}
+th{color:var(--c-text-2);font-weight:var(--type-caption-weight);font-size:var(--type-caption-size);text-align:start;padding:var(--space-2) var(--space-1);white-space:nowrap}
+td{padding:0 var(--space-1);height:40px;border-top:var(--border-w) solid var(--c-border);white-space:nowrap}
+td.n,th.n{text-align:end}
+/* chart */
+.fig{position:relative;height:160px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+/* sheet, toast, states */
+.sheetwrap{position:relative;height:220px;border-radius:var(--radius-lg);overflow:hidden;background:var(--c-overlay);display:flex;align-items:flex-end}
+.sheet{width:100%;background:var(--c-surface-2);border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;padding:var(--space-2) var(--space-4) var(--space-4);box-shadow:var(--shadow-2)}
+.grab{width:36px;height:4px;border-radius:var(--radius-pill);background:var(--c-border-strong);margin:0 auto var(--space-3)}
+.sheet h4{margin:0 0 var(--space-1);font-size:var(--type-title-sm-size);font-weight:600}
+.toast{display:flex;gap:var(--space-3);align-items:center;background:var(--c-surface-3);color:var(--c-text-1);border-radius:var(--radius-lg);padding:var(--space-3) var(--space-4);box-shadow:var(--shadow-1)}
+.toast .ico{width:var(--icon-md);height:var(--icon-md);color:var(--c-up)}
+.state{display:grid;justify-items:center;text-align:center;gap:var(--space-2);padding:var(--space-6) var(--space-4)}
+.state .ico{width:32px;height:32px;color:var(--c-text-3)}
+.state.e .ico{color:var(--c-down)}
+.sk{height:12px;border-radius:var(--radius-sm);background:var(--c-skeleton);animation:pulse 1.2s var(--ease-standard) infinite alternate}
+@keyframes pulse{to{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:var(--space-2)}
+.sw div{border:var(--border-w) solid var(--c-border);border-radius:var(--radius-sm);overflow:hidden;font-size:var(--type-micro-size)}
+.sw i{display:block;height:32px}.sw span{display:block;padding:2px 6px;color:var(--c-text-2)}
+.ts>div{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);border-bottom:var(--border-w) solid var(--c-border);padding:var(--space-1) 0}
+.ts small{color:var(--c-text-2);font-size:var(--type-micro-size)}
+.note{font-size:var(--type-caption-size);color:var(--c-text-2);margin:0}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1><span id="logo"></span><span id="ttl">Trade Guard design preview</span></h1>
+  <p id="sub">Stage 1 of the redesign: tokens only. Sample numbers.</p>
+  <div class="seg" role="group" aria-label="Language">
+    <button id="en" aria-pressed="true">English</button><button id="ar" aria-pressed="false">العربية</button>
+  </div>
+</header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="robot" fill="currentColor">
+      <path d="M496 343C496 300 510 265 540 243L673 105V256L747 182L808 243C838 268 851 305 851 343Z"/>
+      <path d="M496 343H446A33 33 0 0 0 413 376V522A33 33 0 0 0 446 555H496Z"/>
+      <path d="M851 343H901A33 33 0 0 1 934 376V522A33 33 0 0 1 901 555H851Z"/>
+      <path d="M496 555H851V605A32 32 0 0 1 819 637H528A32 32 0 0 1 496 605Z"/>
+    </g>
+  </defs>
+</svg>
+<main class="cols" id="cols"></main>
+<script>
+{
+const T={
+ en:{dir:'ltr',ttl:'Trade Guard design preview',sub:'Stage 1 of the redesign: tokens only. Sample numbers.',dark:'Dark theme',light:'Light theme',app:'Trade Guard',
+  home:'Home',trades:'Trades',stats:'Statistics',setup:'Setup',hour:'Hour 10:00 AM - 11:00 AM',open:'Open',locked:'Locked',
+  bal:'Balance now',start:'Hour start',eff:'With open trades',target:'Profit target',loss:'Loss limit',
+  colours:'Colours',type:'Type scale',buttons:'Buttons',check:'Check for update',update:'Update now',later:'Later',buy:'Buy',sell:'Sell',
+  inputs:'Inputs',profit:'Profit %',lossp:'Loss %',words:'Words that identify Quotex',wordsErr:'Enter at least one word',
+  tabs:'Tabs and chips',today:'Today',week:'7 days',all:'All',win:'Win',lossC:'Loss',unknown:'Unknown',watcher:'Screen watcher on',
+  toggles:'List and toggles',notif:'Notifications allowed',dark2:'Dark theme',hourN:'New hour notification',
+  table:'Trades table',time:'Time',pair:'Pair',side:'Side',dur:'Dur.',stake:'Stake',res:'Result',buyA:'Buy ▲',sellA:'Sell ▼',
+  chart:'Chart',sheet:'Sheet',sheetT:'Update ready',sheetB:'Version 0.5.20 is downloaded.',toast:'Toast',saved:'Saved',
+  states:'Empty, loading and error',empty:'No trades yet. Open Quotex.',err:'Could not reach the update server.',retry:'Try again',nav:'Bottom tabs'},
+ ar:{dir:'rtl',ttl:'معاينة تصميم حارس التداول',sub:'المرحلة الأولى: القيم بس. الأرقام للتجربة.',dark:'الثيم الليلي',light:'الثيم النهاري',app:'حارس التداول',
+  home:'الرئيسية',trades:'الصفقات',stats:'الإحصائيات',setup:'الضبط',hour:'الساعة 10:00 ص - 11:00 ص',open:'مفتوح',locked:'مقفول',
+  bal:'الرصيد الحالي',start:'بداية الساعة',eff:'مع الصفقات المفتوحة',target:'هدف الربح',loss:'حد الخسارة',
+  colours:'الألوان',type:'أحجام الخط',buttons:'الأزرار',check:'دوّر على تحديث',update:'حدّث هلأ',later:'بعدين',buy:'شراء',sell:'بيع',
+  inputs:'الخانات',profit:'نسبة الربح %',lossp:'نسبة الخسارة %',words:'كلمات بتدل على كيوتكس',wordsErr:'اكتب كلمة وحدة على الأقل',
+  tabs:'التبويبات والشارات',today:'اليوم',week:'7 أيام',all:'الكل',win:'ربح',lossC:'خسارة',unknown:'مش معروف',watcher:'مراقب الشاشة شغّال',
+  toggles:'قائمة ومفاتيح',notif:'الإشعارات مسموحة',dark2:'الثيم الليلي',hourN:'إشعار الساعة الجديدة',
+  table:'جدول الصفقات',time:'الوقت',pair:'الزوج',side:'الاتجاه',dur:'المدة',stake:'المبلغ',res:'النتيجة',buyA:'شراء ▲',sellA:'بيع ▼',
+  chart:'الشارت',sheet:'نافذة من تحت',sheetT:'التحديث جاهز',sheetB:'النسخة 0.5.20 نزلت.',toast:'رسالة قصيرة',saved:'انحفظ',
+  states:'فاضي، تحميل، وخطأ',empty:'لسا ما في صفقات. افتح كيوتكس.',err:'ما قدرنا نوصل لسيرفر التحديث.',retry:'جرّب كمان مرة',nav:'التبويبات تحت'}};
+const I={home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+ list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+ stats:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+ tune:'<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+ check:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+ inbox:'<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
+ warn:'<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 18h.01"/>'};
+const ic=(k,c='ico')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
+const robot=`<svg class="robot" viewBox="400 95 546 556" aria-hidden="true"><use href="#robot"/><rect class="eye l" x="554" y="404" width="90" height="90" fill="currentColor"/><rect class="eye r" x="703" y="404" width="90" height="90" fill="currentColor"/></svg>`;
+const SW=[['bg','--c-bg'],['surface 1','--c-surface-1'],['card','--c-surface-2'],['surface 3','--c-surface-3'],['border','--c-border'],['border strong','--c-border-strong'],['text','--c-text-1'],['text 2','--c-text-2'],['text 3','--c-text-3'],['primary','--c-primary'],['brand','--c-primary-hover'],['up','--c-up'],['down','--c-down'],['info','--c-info']];
+const TS=[['Title L','title-lg'],['Title M','title-md'],['Title S','title-sm'],['Body','body-md'],['Body S','body-sm'],['Caption','caption'],['Button','button'],['Number M','num-md']];
+const TR=[['10:42','EUR/USD','buy',60,'5.00',92,'+4.60'],['10:31','GBP/JPY','sell',30,'5.00',88,'-5.00'],['10:18','AUD/CAD','buy',60,'10.00',90,'+9.00'],['10:05','USD/CHF','sell',120,'5.00',85,null]];
+const CANDLES=[[50,56,47,58],[56,53,51,59],[53,60,52,62],[60,66,59,68],[66,64,61,67],[64,71,63,73],[71,69,66,72],[69,62,60,70],[62,64,58,66],[64,70,63,72],[70,75,68,77],[75,73,70,76]];
+function col(theme,t){
+ const sw=SW.map(([n,v])=>`<div><i style="background:var(${v})"></i><span>${n}</span></div>`).join('');
+ const ts=TS.map(([n,k])=>`<div><span style="font-size:var(--type-${k}-size);font-weight:var(--type-${k}-weight);line-height:var(--type-${k}-lh)">${t.app}</span><small class="num">${n}</small></div>`).join('');
+ const rows=TR.map(r=>{const res=r[6]==null?`<span class="muted">${t.unknown}</span>`:`<span class="num ${r[6][0]=='+'?'up':'down'}">${r[6]}</span>`;
+  return `<tr><td class="num">${r[0]}</td><td>${r[1]}</td><td class="${r[2]=='buy'?'up':'down'}">${r[2]=='buy'?t.buyA:t.sellA}</td><td class="n num">${r[3]}s</td><td class="n num">$${r[4]}</td><td class="n num">${r[5]}%</td><td class="n">${res}</td></tr>`}).join('');
+ return `<section class="col" data-theme="${theme}" dir="${t.dir}"><h2>${theme=='dark'?t.dark:t.light}</h2><div class="phone">
+ <div class="sec"><h3>${t.nav}</h3>
+  <div class="appbar">${robot}<b>${t.app}</b><button class="ib" aria-label="Settings">${ic('gear')}</button></div>
+  <div class="screen">
+   <div class="card"><h4><span>${t.hour}</span><span class="chip up"><i class="dot"></i>${t.open}</span></h4>
+    <div class="lbl">${t.bal}</div><div class="big num">$1,038.40</div>
+    <div class="kv"><div><div class="lbl">${t.start}</div><div class="num">$1,000.00</div></div><div><div class="lbl">${t.eff}</div><div class="num up">+3.84%</div></div></div>
+    <div class="bar"><i style="width:55%"></i></div>
+    <div class="barl lbl"><span>${t.loss} <span class="num down">-3%</span></span><span>${t.target} <span class="num up">+7%</span></span></div>
+   </div>
+  </div>
+  <nav class="bnav"><button aria-current="page">${ic('home')}${t.home}</button><button>${ic('list')}${t.trades}</button><button>${ic('stats')}${t.stats}</button><button>${ic('tune')}${t.setup}</button></nav>
+ </div>
+ <div class="sec"><h3>${t.colours}</h3><div class="sw">${sw}</div></div>
+ <div class="sec"><h3>${t.type}</h3><div class="ts">${ts}</div></div>
+ <div class="sec"><h3>${t.buttons}</h3>
+  <div class="row"><button class="btn pri sm">${t.later}</button><button class="btn pri">${t.check}</button><button class="btn sec">${t.later}</button><button class="btn pri" disabled>${t.update}</button></div>
+  <div class="row" style="margin-top:var(--space-2)"><button class="btn buy">${t.buy}</button><button class="btn sell">${t.sell}</button><button class="link">${t.check}</button></div>
+  <div style="margin-top:var(--space-2)"><button class="btn pri lg">${t.update}</button></div>
+ </div>
+ <div class="sec"><h3>${t.inputs}</h3><div class="card" style="display:grid;gap:var(--space-3)">
+  <div class="field"><span class="lbl">${t.profit}</span><div class="step"><button class="btn sec">−</button><div class="inp"><input class="num" value="7" inputmode="decimal" aria-label="${t.profit}"><span class="unit">%</span></div><button class="btn sec">+</button></div></div>
+  <div class="field"><span class="lbl">${t.words}</span><div class="inp err"><input value="" aria-label="${t.words}"></div><span class="lbl down">${t.wordsErr}</span></div>
+ </div></div>
+ <div class="sec"><h3>${t.tabs}</h3>
+  <div class="tabs" role="tablist"><button role="tab" aria-selected="true">${t.today}</button><button role="tab" aria-selected="false">${t.week}</button><button role="tab" aria-selected="false">${t.all}</button></div>
+  <div class="row" style="margin-top:var(--space-3)"><span class="chip up">${t.win} <span class="num">+$4.60</span></span><span class="chip down">${t.lossC} <span class="num">-$5.00</span></span><span class="chip">${t.unknown}</span><span class="chip pri">${t.locked}</span><span class="chip info">0.5.20</span><span class="badge num">3</span></div>
+  <div class="seg" style="margin-top:var(--space-3)"><button aria-pressed="true">${t.dark}</button><button aria-pressed="false">${t.light}</button></div>
+ </div>
+ <div class="sec"><h3>${t.toggles}</h3><div class="card list">
+  <div class="li"><i class="dot"></i><span>${t.watcher}</span></div>
+  <div class="li"><span>${t.notif}</span><button class="tg" role="switch" aria-checked="true" aria-label="${t.notif}"></button></div>
+  <div class="li"><span>${t.hourN}</span><button class="tg" role="switch" aria-checked="false" aria-label="${t.hourN}"></button></div>
+ </div></div>
+ <div class="sec"><h3>${t.table}</h3><div class="card" style="padding:var(--space-2) var(--space-3);overflow-x:auto"><table><thead><tr><th>${t.time}</th><th>${t.pair}</th><th>${t.side}</th><th class="n">${t.dur}</th><th class="n">${t.stake}</th><th class="n">%</th><th class="n">${t.res}</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+ <div class="sec"><h3>${t.chart}</h3><div class="card"><div class="fig"><svg class="cs" aria-label="Candle chart sample"></svg></div></div></div>
+ <div class="sec"><h3>${t.sheet}</h3><div class="sheetwrap"><div class="sheet"><div class="grab"></div><h4>${t.sheetT}</h4><p class="note" style="margin-bottom:var(--space-4)">${t.sheetB}</p><div class="row" style="flex-wrap:nowrap"><button class="btn sec" style="flex:1">${t.later}</button><button class="btn pri" style="flex:1">${t.update}</button></div></div></div></div>
+ <div class="sec"><h3>${t.toast}</h3><div class="toast">${ic('check')}<span>${t.saved}</span></div></div>
+ <div class="sec"><h3>${t.states}</h3><div class="card" style="display:grid;gap:var(--space-2)">
+  <div class="state">${ic('inbox')}<span class="muted">${t.empty}</span></div>
+  <div style="display:grid;gap:var(--space-2);padding:var(--space-2) 0"><div class="sk" style="width:60%"></div><div class="sk"></div><div class="sk" style="width:80%"></div></div>
+  <div class="state e">${ic('warn')}<span>${t.err}</span><button class="btn sec sm">${t.retry}</button></div>
+ </div></div>
+ </div></section>`;
+}
+function candles(s){
+ const W=s.clientWidth,H=s.clientHeight;if(!W)return;
+ const lo=44,hi=80,y=v=>H-8-(v-lo)/(hi-lo)*(H-16),n=CANDLES.length,step=W/n,bw=Math.max(4,step*.55);
+ let g='';for(let i=1;i<4;i++)g+=`<line x1="0" x2="${W}" y1="${i*H/4}" y2="${i*H/4}" stroke="var(--c-chart-grid)" stroke-width="1"/>`;
+ const c=CANDLES.map(([o,cl,l,h],i)=>{const x=i*step+step/2,up=cl>=o,col=up?'var(--c-up)':'var(--c-down)';
+  return `<line x1="${x}" x2="${x}" y1="${y(h)}" y2="${y(l)}" stroke="${col}" stroke-width="1"/><rect x="${x-bw/2}" y="${y(Math.max(o,cl))}" width="${bw}" height="${Math.max(1,Math.abs(y(o)-y(cl)))}" fill="${col}"/>`}).join('');
+ s.innerHTML=g+c;
+}
+document.getElementById('logo').outerHTML=robot;
+const ro=new ResizeObserver(es=>es.forEach(e=>candles(e.target)));
+function render(lang){
+ const t=T[lang];document.documentElement.lang=lang;
+ document.getElementById('ttl').textContent=t.ttl;document.getElementById('sub').textContent=t.sub;
+ document.querySelector('.top').dir=t.dir;
+ document.getElementById('cols').innerHTML=col('dark',t)+col('light',t);
+ document.querySelectorAll('.cs').forEach(s=>{candles(s);ro.observe(s)});
+ document.querySelectorAll('.tg').forEach(b=>b.onclick=()=>b.setAttribute('aria-checked',b.getAttribute('aria-checked')!='true'));
+ document.getElementById('en').setAttribute('aria-pressed',lang=='en');document.getElementById('ar').setAttribute('aria-pressed',lang=='ar');
+}
+document.getElementById('en').onclick=()=>render('en');
+document.getElementById('ar').onclick=()=>render('ar');
+document.addEventListener('visibilitychange',()=>document.body.classList.toggle('paused',document.hidden));
+render(location.hash=='#ar'?'ar':'en');
+}
+</script>
+</body>
+</html>
