@@ -29,20 +29,24 @@
   --font-arabic: "IBM Plex Sans Arabic", "IBM Plex Sans", Tahoma, sans-serif;
   --font-numeric-features: "tnum" 1;            /* tabular figures for every number [S] */
 
-  /* ---------- Type scale: size / weight / line-height / letter-spacing [S] ---------- */
+  /* ---------- Type scale: size / weight / line-height / letter-spacing ----------
+     Phone scale (v0.6 audit): Binance web sizes [S] were 1 step too small for a phone held
+     at arm's length and for Arabic letters, so every text role moved up one step [A].
+     Smallest text on screen is 12. Web values are kept in the comments. */
   --type-display-size: 32px;  --type-display-weight: 600;  --type-display-lh: 1.2;   --type-display-ls: 0;
   --type-title-lg-size: 24px; --type-title-lg-weight: 600; --type-title-lg-lh: 1.3;  --type-title-lg-ls: 0;
-  --type-title-md-size: 20px; --type-title-md-weight: 600; --type-title-md-lh: 1.35; --type-title-md-ls: 0;
-  --type-title-sm-size: 16px; --type-title-sm-weight: 600; --type-title-sm-lh: 1.4;  --type-title-sm-ls: 0;
-  --type-body-md-size: 14px;  --type-body-md-weight: 400;  --type-body-md-lh: 1.5;   --type-body-md-ls: 0;
-  --type-body-sm-size: 13px;  --type-body-sm-weight: 400;  --type-body-sm-lh: 1.5;   --type-body-sm-ls: 0;
-  --type-caption-size: 12px;  --type-caption-weight: 500;  --type-caption-lh: 1.4;   --type-caption-ls: 0;
-  --type-micro-size: 11px;    --type-micro-weight: 500;    --type-micro-lh: 1.2;     --type-micro-ls: 0;
-  --type-button-size: 14px;   --type-button-weight: 600;   --type-button-lh: 1;      --type-button-ls: 0;
-  --type-nav-size: 14px;      --type-nav-weight: 500;      --type-nav-lh: 1.4;       --type-nav-ls: 0;
-  --type-num-xl-size: 40px;   --type-num-xl-weight: 600;   --type-num-xl-lh: 1.1;    --type-num-xl-ls: -0.3px; /* source says 700; capped at 600 by the brief */
-  --type-num-md-size: 16px;   --type-num-md-weight: 500;   --type-num-md-lh: 1.4;    --type-num-md-ls: 0;
-  --type-num-sm-size: 14px;   --type-num-sm-weight: 500;   --type-num-sm-lh: 1.4;    --type-num-sm-ls: 0;
+  --type-title-md-size: 20px; --type-title-md-weight: 600; --type-title-md-lh: 1.3;  --type-title-md-ls: 0;
+  --type-title-sm-size: 17px; --type-title-sm-weight: 600; --type-title-sm-lh: 1.35; --type-title-sm-ls: 0; /* web 16 */
+  --type-body-md-size: 15px;  --type-body-md-weight: 400;  --type-body-md-lh: 1.45;  --type-body-md-ls: 0; /* web 14 */
+  --type-body-sm-size: 14px;  --type-body-sm-weight: 400;  --type-body-sm-lh: 1.45;  --type-body-sm-ls: 0; /* web 13 */
+  --type-caption-size: 13px;  --type-caption-weight: 500;  --type-caption-lh: 1.35;  --type-caption-ls: 0; /* web 12 */
+  --type-micro-size: 12px;    --type-micro-weight: 500;    --type-micro-lh: 1.25;    --type-micro-ls: 0; /* web 11 */
+  --type-button-size: 15px;   --type-button-weight: 600;   --type-button-lh: 1;      --type-button-ls: 0; /* web 14 */
+  --type-nav-size: 12px;      --type-nav-weight: 500;      --type-nav-lh: 1.25;      --type-nav-ls: 0;  /* bottom tabs */
+  --type-num-xl-size: 40px;   --type-num-xl-weight: 600;   --type-num-xl-lh: 1.1;    --type-num-xl-ls: -0.3px;
+  --type-num-lg-size: 28px;   --type-num-lg-weight: 600;   --type-num-lg-lh: 1.15;   --type-num-lg-ls: -0.2px; /* [A] card headline numbers */
+  --type-num-md-size: 17px;   --type-num-md-weight: 600;   --type-num-md-lh: 1.3;    --type-num-md-ls: 0;
+  --type-num-sm-size: 15px;   --type-num-sm-weight: 500;   --type-num-sm-lh: 1.3;    --type-num-sm-ls: 0;
 
   /* ---------- Spacing: 4 px grid [S] ---------- */
   --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
@@ -63,7 +67,7 @@
   --control-h-lg: 48px;   /* [F] phone primary button / input */
   --control-h-xs: 28px;   /* [S] small pill button */
   --row-h-web: 40px;      /* [S] 12 px vertical padding + 14 px text ≈ 40 */
-  --row-h-phone: 48px;    /* [F] */
+  --row-h-phone: 56px;    /* [A] two-line list rows */
   --appbar-h-web: 64px;   /* [S] */
   --appbar-h-phone: 56px; /* [A] Android standard; Binance phone value not found */
   --bottomnav-h: 56px;    /* [A] not found */
@@ -72,7 +76,9 @@
   --border-w: 1px;
   --touch-target: 44px;   /* [A] smallest tap area */
   --menu-width: 288px;    /* [A] header dropdown */
-  --logo-box: 28px;       /* [A] robot in the top bar */
+  --logo-box: 28px;
+  --chart-h: 180px;       /* [A] performance chart */
+  --status-icon: 44px;    /* [A] round state icon on Home */       /* [A] robot in the top bar */
 
   /* ---------- Motion [S] ---------- */
   --motion-fast: 100ms;

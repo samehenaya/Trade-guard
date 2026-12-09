@@ -183,7 +183,7 @@ class GlassOverlay(private val service: AccessibilityService) {
             val p = params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
                 flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = dp(service, 56)
+                y = dp(service, Tokens.APPBAR_H_PHONE)
             }
             if (add(t, p)) bannerView = t
         } else if (v.text != text) v.text = text
@@ -204,7 +204,7 @@ class GlassOverlay(private val service: AccessibilityService) {
         val v = armView
         if (v == null) {
             val t = View(service).apply {
-                background = Ui.rounded(service, Color.TRANSPARENT, Tokens.RADIUS_LG, Color.parseColor("#550ECB81"))
+                background = Ui.rounded(service, Color.TRANSPARENT, Tokens.RADIUS_LG, (Tokens.DARK.up and 0x00FFFFFF) or 0x55000000)
                 setOnTouchListener { _, e ->
                     if (e.action == android.view.MotionEvent.ACTION_UP) onTap(e.rawX, e.rawY)
                     true
@@ -233,23 +233,24 @@ class GlassOverlay(private val service: AccessibilityService) {
         var v = badgeView
         if (v == null) {
             v = TextView(service).apply {
-                textSize = 11f
+                textSize = Ui.T.MICRO
                 typeface = Ui.face(service, 600)
-                val px = dp(service, Tokens.SPACE_2); val py = dp(service, 2)
+                val px = dp(service, Tokens.SPACE_2); val py = dp(service, Tokens.SPACE_1 / 2)
                 setPadding(px, py, px, py)
                 maxLines = 1
             }
             val p = params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
                 flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = dp(service, 2)
+                y = dp(service, Tokens.SPACE_1 / 2)
             }
             if (!add(v, p)) return
             badgeView = v
         }
         if (v.text != text) v.text = text
-        v.setTextColor(if (ok) Color.WHITE else Color.BLACK)
-        v.background = Ui.rounded(service, if (ok) Color.parseColor("#0ECB81") else Color.parseColor("#F0B90B"), Tokens.RADIUS_PILL)
+        // Over Quotex (always dark): fixed dark-theme colours.
+        v.setTextColor(if (ok) Tokens.DARK.onColor else Tokens.DARK.onPrimary)
+        v.background = Ui.rounded(service, if (ok) Tokens.DARK.up else Tokens.DARK.warn, Tokens.RADIUS_PILL)
     }
 
     fun hideBadge() {

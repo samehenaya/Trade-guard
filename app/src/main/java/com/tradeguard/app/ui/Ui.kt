@@ -58,7 +58,10 @@ object Ui {
         const val MICRO = Tokens.TYPE_MICRO_SIZE
         const val BUTTON = Tokens.TYPE_BUTTON_SIZE
         const val NUM_XL = Tokens.TYPE_NUM_XL_SIZE
+        const val NUM_LG = Tokens.TYPE_NUM_LG_SIZE
         const val NUM_MD = Tokens.TYPE_NUM_MD_SIZE
+        const val NUM_SM = Tokens.TYPE_NUM_SM_SIZE
+        const val NAV = Tokens.TYPE_NAV_SIZE
     }
 
     var dark = true; private set
@@ -127,7 +130,7 @@ object Ui {
     fun iconButton(c: Context, res: Int, color: Int, onClick: () -> Unit) = android.widget.ImageView(c).apply {
         setImageDrawable(icon(c, res, color, Tokens.ICON_LG))
         scaleType = android.widget.ImageView.ScaleType.CENTER
-        val s = dp(c, 44)
+        val s = dp(c, Tokens.TOUCH_TARGET)
         layoutParams = LinearLayout.LayoutParams(s, s)
         background = ripple(c, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) })
         isClickable = true
@@ -225,7 +228,7 @@ object Ui {
         val s = dp(c, Tokens.CONTROL_H_MD)
         layoutParams = LinearLayout.LayoutParams(s, s)
         isClickable = true
-        setOnClickListener { onClick() }
+        setOnClickListener { tick(this); onClick() }
     }
 
     /** Small status tag. kind: "up", "down", "primary", "info" or plain. */
@@ -253,21 +256,89 @@ object Ui {
         LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
             background = rounded(c, FIELD, Tokens.RADIUS_SM)
-            val g = dp(c, 2)
+            val g = dp(c, Tokens.SPACE_1 / 2)
             setPadding(g, g, g, g)
             labels.forEachIndexed { i, s ->
                 val on = i == chosen
-                val t = text(c, s, T.BODY, if (on) TEXT else MUTED, weight = if (on) 600 else 500).apply {
+                val t = text(c, s, T.BODY_SM, if (on) TEXT else MUTED, weight = if (on) 600 else 500).apply {
                     gravity = Gravity.CENTER
                     minHeight = dp(c, Tokens.CONTROL_H_MD - 4)
                     if (i < icons.size && icons[i] != 0) startIcon(icons[i], if (on) TEXT else MUTED, Tokens.ICON_SM, Tokens.SPACE_1 + 2)
                     if (on) background = rounded(c, PANEL, Tokens.RADIUS_XS) else background = null
                     isClickable = true
-                    setOnClickListener { if (!on) onPick(i) }
+                    setOnClickListener { if (!on) { tick(this); onPick(i) } }
                 }
                 addView(t, LinearLayout.LayoutParams(0, -2, 1f))
             }
         }
+
+    /** Short tap feel for taps that change what is shown (tabs, segments, steppers). */
+    fun tick(v: View) {
+        v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    /** Bottom-tab icon: the active one sits on a soft yellow pill. */
+    fun navIcon(c: Context, res: Int, color: Int, active: Boolean): Drawable {
+        val w = dp(c, Tokens.SPACE_12 + Tokens.SPACE_2); val h = dp(c, Tokens.SPACE_8)
+        val ic = c.getDrawable(res)!!.mutate().apply { setTint(color) }
+        val pill = GradientDrawable().apply {
+            cornerRadius = h / 2f
+            setColor(if (active) PRIMARY_SOFT else Color.TRANSPARENT)
+        }
+        val inset = (h - dp(c, Tokens.ICON_LG)) / 2
+        val sideInset = (w - dp(c, Tokens.ICON_LG)) / 2
+        return android.graphics.drawable.LayerDrawable(arrayOf(pill, ic)).apply {
+            setLayerInset(1, sideInset, inset, sideInset, inset)
+            setBounds(0, 0, w, h)
+        }
+    }
+
+    /** Round soft-coloured badge holding one icon (state of the guard, trade side). */
+    fun iconBadge(c: Context, res: Int, fg: Int, bg: Int, sizeDp: Int = Tokens.STATUS_ICON) = android.widget.ImageView(c).apply {
+        setImageDrawable(icon(c, res, fg, if (sizeDp >= Tokens.STATUS_ICON) Tokens.ICON_LG else Tokens.ICON_MD))
+        scaleType = android.widget.ImageView.ScaleType.CENTER
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg) }
+        layoutParams = LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp))
+    }
+
+    fun setIconBadge(v: android.widget.ImageView, res: Int, fg: Int, bg: Int) {
+        v.setImageDrawable(icon(v.context, res, fg, Tokens.ICON_LG))
+        (v.background as GradientDrawable).setColor(bg)
+    }
+
+    /**
+     * A row of numbers side by side with thin dividers: label above, value below.
+     * Returns the value views so callers can update them.
+     */
+    fun statStrip(c: Context, labels: List<String>): Pair<LinearLayout, List<TextView>> {
+        val values = ArrayList<TextView>()
+        val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        labels.forEachIndexed { i, l ->
+            if (i > 0) row.addView(View(c).apply { setBackgroundColor(STROKE) },
+                LinearLayout.LayoutParams(dp(c, Tokens.BORDER_W), -1).apply { marginStart = dp(c, Tokens.SPACE_3); marginEnd = dp(c, Tokens.SPACE_3) })
+            val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(label(c, l))
+            val v = text(c, "—", T.NUM_MD, bold = true).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, 0) }
+            col.addView(v); values.add(v)
+            row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        return row to values
+    }
+
+    /** Thin horizontal bar: [part] of 1 filled with [color] (start side), on a grey track. */
+    fun bar(c: Context, part: Float, color: Int, heightDp: Int = Tokens.SPACE_1 + 2) = LinearLayout(c).apply {
+        orientation = LinearLayout.HORIZONTAL
+        background = rounded(c, FIELD, Tokens.RADIUS_PILL)
+        val p = part.coerceIn(0f, 1f)
+        addView(View(c).apply { background = rounded(c, color, Tokens.RADIUS_PILL) }, LinearLayout.LayoutParams(0, -1, p))
+        addView(View(c), LinearLayout.LayoutParams(0, -1, 1f - p))
+        layoutParams = LinearLayout.LayoutParams(-1, dp(c, heightDp))
+    }
+
+    /** Body text that wraps comfortably (slightly looser line spacing than labels). */
+    fun para(c: Context, s: String, color: Int = MUTED, size: Float = T.BODY_SM) = text(c, s, size, color).apply {
+        setLineSpacing(0f, 1.3f)
+    }
 
     /** 1 dp divider line. */
     fun divider(c: Context) = View(c).apply {
@@ -295,7 +366,7 @@ class AText(c: Context) : TextView(c) {
     init {
         textAlignment = TEXT_ALIGNMENT_VIEW_START
         includeFontPadding = false
-        setLineSpacing(0f, 1.1f)
+        setLineSpacing(0f, 1.15f)
     }
 
     override fun setGravity(gravity: Int) {

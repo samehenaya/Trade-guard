@@ -35,18 +35,36 @@ class StatsScreen(private val c: Context) {
         val days = HourLog.days(log)
         val todayKey = HourLog.dayOf(now, zone).first
 
+        // ---- All time ----
+        val all = com.tradeguard.app.guard.TradeLog.parse(prefs.tradeLog)
+        val done = all.filter { it.status == "win" || it.status == "loss" }
+        val total = Ui.card(c, L.t("من الأول لهلأ", "All time"))
+        val allNet = done.sumOf { it.profit }
+        total.addView(Ui.label(c, L.t("صافي كل الصفقات المسكّرة", "Net of all closed trades")))
+        total.addView(Ui.text(c, sign(allNet), Ui.T.NUM_LG, color(allNet), bold = true).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, dp(c, Tokens.SPACE_4)) })
+        val (strip, vals) = Ui.statStrip(c, listOf(L.t("الصفقات", "Trades"), L.t("نسبة الفوز", "Win rate"), L.t("أيام", "Days")))
+        val allWins = done.count { it.status == "win" }
+        vals[0].text = done.size.toString()
+        vals[1].text = if (done.isEmpty()) "—" else "${allWins * 100 / done.size}%"
+        vals[2].text = days.size.toString()
+        total.addView(strip)
+        col.addView(total)
+
         // ---- Win rate per pair ----
-        val done = com.tradeguard.app.guard.TradeLog.parse(prefs.tradeLog).filter { it.status == "win" || it.status == "loss" }
         val pairCard = Ui.card(c, L.t("نسبة الفوز لكل زوج", "Win rate per pair"))
         if (done.isEmpty()) pairCard.addView(Ui.text(c, L.t("لسا ما في صفقات مسكّرة.", "No closed trades yet."), Ui.T.BODY_SM, Ui.MUTED))
+        var first = true
         done.groupBy { it.pair }.entries.sortedByDescending { it.value.size }.forEach { (pair, list) ->
             val w = list.count { it.status == "win" }
             val net = list.sumOf { it.profit }
             val rate = w * 100.0 / list.size
+            val rc = if (rate >= 55) Ui.GREEN else if (rate < 45) Ui.RED else Ui.ORANGE
+            if (!first) pairCard.addView(Ui.divider(c)); first = false
             pairCard.addView(row(
-                pair,
+                pair.ifEmpty { "?" },
                 L.t("ربح $w من ${list.size}  ·  ${sign(net)}", "won $w of ${list.size}  ·  ${sign(net)}"),
-                rate, pctText = String.format(Locale.US, "%.0f%%", rate), colorOverride = if (rate >= 55) Ui.GREEN else if (rate < 45) Ui.RED else Ui.TEXT,
+                rate, pctText = String.format(Locale.US, "%.0f%%", rate), colorOverride = rc,
+                barPart = (rate / 100).toFloat(),
             ))
         }
         col.addView(pairCard)
@@ -55,44 +73,35 @@ class StatsScreen(private val c: Context) {
         val pastCard = Ui.card(c, L.t("الأيام الماضية", "Previous days"))
         val past = days.filter { it.day != todayKey }.reversed()
         if (past.isEmpty()) pastCard.addView(Ui.text(c, L.t("لسا ما في أيام قبل اليوم.", "No days before today yet."), Ui.T.BODY_SM, Ui.MUTED))
+        first = true
         for (d in past) {
+            if (!first) pastCard.addView(Ui.divider(c)); first = false
             pastCard.addView(row(
                 d.day,
-                L.t("${sign(d.end - d.start)}  ·  صفقات ${d.trades}  ·  قفل ربح ${d.profitLocks}  ·  قفل خسارة ${d.lossLocks}", "${sign(d.end - d.start)}  ·  trades ${d.trades}  ·  profit locks ${d.profitLocks}  ·  loss locks ${d.lossLocks}"),
+                L.t("${sign(d.end - d.start)}  ·  صفقات ${d.trades}", "${sign(d.end - d.start)}  ·  ${d.trades} trades") +
+                    if (d.profitLocks + d.lossLocks > 0) L.t("  ·  أقفال ${d.profitLocks + d.lossLocks}", "  ·  ${d.profitLocks + d.lossLocks} locks") else "",
                 d.pct,
             ))
         }
         col.addView(pastCard)
-        col.addView(Ui.text(c, L.t("ملاحظة: عدد الصفقات تقريبي، بيعدّ كل ضغطة شراء أو بيع شافها.", "Note: the trade count is approximate; it counts every Buy/Sell press it saw."), Ui.T.CAPTION, Ui.MUTED).apply {
-            setPadding(0, dp(c, Tokens.SPACE_3), 0, 0)
+        col.addView(Ui.para(c, L.t("ملاحظة: عدد الصفقات تقريبي، بيعدّ كل ضغطة شراء أو بيع شافها.", "Note: the trade count is approximate; it counts every Buy/Sell press it saw."), Ui.TEXT3, Ui.T.CAPTION).apply {
+            setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_3), dp(c, Tokens.SPACE_1), 0)
         })
     }
 
-    /** Two equal boxes side by side, same gap in every row. */
-    private fun pairRow(a: View, b: View) = LinearLayout(c).apply {
-        orientation = LinearLayout.HORIZONTAL
-        addView(a, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, Tokens.SPACE_1) })
-        addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, Tokens.SPACE_1) })
-    }
-
-    private fun stat(title: String, value: String, color: Int = Ui.TEXT) = LinearLayout(c).apply {
+    private fun row(title: String, sub: String, p: Double, pctText: String? = null, colorOverride: Int? = null, barPart: Float? = null) = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
-        background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_LG)
-        val p = dp(c, Tokens.SPACE_3)
-        setPadding(p, p, p, p)
-        addView(Ui.label(c, title))
-        addView(Ui.text(c, value, Ui.T.TITLE_MD, color, bold = true))
-    }
-
-    private fun row(title: String, sub: String, p: Double, pctText: String? = null, colorOverride: Int? = null) = LinearLayout(c).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(c, Tokens.SPACE_2), 0, dp(c, Tokens.SPACE_2))
+        minimumHeight = dp(c, Tokens.ROW_H_PHONE)
+        setPadding(0, dp(c, Tokens.SPACE_3), 0, dp(c, Tokens.SPACE_3))
+        val line = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val texts = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(Ui.text(c, title, Ui.T.BODY))
-        texts.addView(Ui.text(c, sub, Ui.T.CAPTION, Ui.MUTED))
-        addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(Ui.text(c, pctText ?: String.format(Locale.US, "%+.2f%%", p), Ui.T.TITLE_SM, colorOverride ?: color(p), bold = true))
+        texts.addView(Ui.text(c, title, Ui.T.BODY, weight = 600))
+        texts.addView(Ui.text(c, sub, Ui.T.CAPTION, Ui.MUTED).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, 0) })
+        line.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        val col = colorOverride ?: color(p)
+        line.addView(Ui.text(c, pctText ?: String.format(Locale.US, "%+.2f%%", p), Ui.T.NUM_MD, col, bold = true))
+        addView(line)
+        if (barPart != null) addView(Ui.bar(c, barPart, col).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(c, Tokens.SPACE_2) })
     }
 
     private fun color(p: Double) = if (p > 0) Ui.GREEN else if (p < 0) Ui.RED else Ui.TEXT

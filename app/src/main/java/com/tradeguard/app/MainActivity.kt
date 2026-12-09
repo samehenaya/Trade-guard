@@ -75,20 +75,19 @@ class MainActivity : Activity() {
     private lateinit var hourTitle: TextView
     private lateinit var lockBadge: TextView
     private lateinit var changeText: TextView
-    private lateinit var lossFill: View
-    private lateinit var lossRest: View
-    private lateinit var gainFill: View
-    private lateinit var gainRest: View
-    private lateinit var lossHalf: View
-    private lateinit var midLabel: TextView
+    private lateinit var lockBar: LinearLayout
+    private lateinit var statusIcon: ImageView
+    private lateinit var statusTitle: TextView
+    private lateinit var statusSub: TextView
+    private lateinit var streakRow: LinearLayout
+    private lateinit var streakText: TextView
+    private lateinit var streakDots: LinearLayout
+    private lateinit var glassLine: TextView
     private lateinit var rulesNote: TextView
     private lateinit var homeStats: HomeStats
-    private lateinit var lossLabel: TextView
-    private lateinit var gainLabel: TextView
     private lateinit var balanceValue: TextView
     private lateinit var baseValue: TextView
-    private lateinit var tradeChip: TextView
-    private lateinit var buttonsChip: TextView
+    private lateinit var stakeValue: TextView
     private lateinit var updateCard: LinearLayout
     private lateinit var updateText: TextView
     private lateinit var updateButton: TextView
@@ -200,7 +199,7 @@ class MainActivity : Activity() {
         val popup = android.app.Dialog(c)
         popup.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         box.addView(View(c).apply { background = Ui.rounded(c, Ui.STROKE, Tokens.RADIUS_PILL) },
-            LinearLayout.LayoutParams(dp(c, 40), dp(c, 4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(c, Tokens.SPACE_4) })
+            LinearLayout.LayoutParams(dp(c, Tokens.SPACE_8 + Tokens.SPACE_2), dp(c, Tokens.SPACE_1)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(c, Tokens.SPACE_4) })
         box.addView(Ui.label(c, L.t("اللغة", "Language")).startIcon(R.drawable.ic_language, Ui.MUTED, Tokens.ICON_SM))
         box.addView(Ui.segment(c, listOf("English", "العربية"), if (L.ar) 1 else 0) { i ->
             popup.dismiss()
@@ -242,13 +241,14 @@ class MainActivity : Activity() {
         minimumHeight = dp(c, Tokens.BOTTOMNAV_H)
         gravity = Gravity.CENTER_VERTICAL
         for (s in Screen.values()) {
-            val t = Ui.text(c, s.title, Ui.T.MICRO, Ui.MUTED, weight = 500).apply {
+            val t = Ui.text(c, s.title, Ui.T.NAV, Ui.MUTED, weight = 500).apply {
                 gravity = Gravity.CENTER
                 compoundDrawablePadding = dp(c, Tokens.SPACE_1)
                 setPadding(0, dp(c, Tokens.SPACE_2), 0, dp(c, Tokens.SPACE_2))
                 background = Ui.ripple(c, Ui.rounded(c, Ui.BAR, Tokens.RADIUS_LG))
                 isClickable = true
-                setOnClickListener { show(s) }
+                contentDescription = s.title
+                setOnClickListener { if (screen != s) Ui.tick(this); show(s) }
             }
             tabs[s] = t
             addView(t, LinearLayout.LayoutParams(0, -2, 1f))
@@ -263,7 +263,7 @@ class MainActivity : Activity() {
             val on = k == s
             v.setTextColor(if (on) Ui.NAV_ACTIVE else Ui.MUTED)
             v.typeface = Ui.face(this, if (on) 600 else 500)
-            v.setCompoundDrawablesRelative(null, Ui.icon(this, k.icon, if (on) Ui.NAV_ACTIVE else Ui.MUTED, Tokens.ICON_LG), null, null)
+            v.setCompoundDrawablesRelative(null, Ui.navIcon(this, k.icon, if (on) Ui.NAV_ACTIVE else Ui.MUTED, on), null, null)
         }
         scroll.scrollTo(0, 0)
         refresh()
@@ -308,72 +308,66 @@ class MainActivity : Activity() {
         col.addView(updateCard)
 
         heroCard = Ui.card(c)
-        val top = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        hourTitle = Ui.text(c, "", Ui.T.BODY, Ui.MUTED)
-        top.addView(hourTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        // Status: what the guard is doing right now.
+        val status = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        statusIcon = Ui.iconBadge(c, R.drawable.ic_shield, Ui.GREEN, Ui.UP_SOFT)
+        status.addView(statusIcon)
+        val st = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPaddingRelative(dp(c, Tokens.SPACE_3), 0, dp(c, Tokens.SPACE_2), 0) }
+        statusTitle = Ui.text(c, "", Ui.T.TITLE_SM, bold = true)
+        statusSub = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED).apply { setPadding(0, dp(c, Tokens.SPACE_1) / 2, 0, 0) }
+        st.addView(statusTitle); st.addView(statusSub)
+        status.addView(st, LinearLayout.LayoutParams(0, -2, 1f))
         lockBadge = Ui.chip(c)
-        top.addView(lockBadge)
-        heroCard.addView(top)
-        changeText = Ui.text(c, "—", Ui.T.NUM_XL, bold = true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(c, Tokens.SPACE_3), 0, dp(c, Tokens.SPACE_2))
-        }
+        status.addView(lockBadge)
+        heroCard.addView(status)
+        heroCard.addView(Ui.divider(c).apply { (layoutParams as LinearLayout.LayoutParams).setMargins(0, dp(c, Tokens.SPACE_4), 0, dp(c, Tokens.SPACE_4)) })
+
+        // Big number: today's % (or the time left while locked).
+        hourTitle = Ui.label(c, "")
+        heroCard.addView(hourTitle)
+        changeText = Ui.text(c, "—", Ui.T.NUM_XL, bold = true).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, 0) }
         heroCard.addView(changeText, LinearLayout.LayoutParams(-1, -2))
+        lockBar = Ui.bar(c, 0f, Ui.ORANGE).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(c, Tokens.SPACE_3) }
+        heroCard.addView(lockBar)
 
-        // Center-zero meter: loss grows to the left, profit to the right.
-        val meter = LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        // Balance, day start, stake limit side by side.
+        val (strip, vals) = Ui.statStrip(c, listOf(L.t("الرصيد", "Balance"), L.t("بداية اليوم", "Day start"), L.t("حد المبلغ", "Max stake")))
+        balanceValue = vals[0]; baseValue = vals[1]; stakeValue = vals[2]
+        heroCard.addView(strip, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_4) })
+
+        // Losing streak: one dot per allowed loss, filled red as losses come.
+        streakRow = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_MD)
+            val p = dp(c, Tokens.SPACE_3)
+            setPadding(p, p, p, p)
         }
-        val lossBar = LinearLayout(c).apply { background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_PILL) }
-        lossHalf = lossBar
-        lossRest = View(c); lossFill = View(c).apply { background = Ui.rounded(c, Ui.RED, Tokens.RADIUS_PILL) }
-        lossBar.addView(lossRest, LinearLayout.LayoutParams(0, -1, 1f))
-        lossBar.addView(lossFill, LinearLayout.LayoutParams(0, -1, 0f))
-        val gainBar = LinearLayout(c).apply { background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_PILL) }
-        gainFill = View(c).apply { background = Ui.rounded(c, Ui.GREEN, Tokens.RADIUS_PILL) }
-        gainRest = View(c)
-        gainBar.addView(gainFill, LinearLayout.LayoutParams(0, -1, 0f))
-        gainBar.addView(gainRest, LinearLayout.LayoutParams(0, -1, 1f))
-        meter.addView(lossBar, LinearLayout.LayoutParams(0, dp(c, Tokens.SPACE_2), 1f).apply { marginEnd = dp(c, Tokens.SPACE_1 / 2) })
-        meter.addView(gainBar, LinearLayout.LayoutParams(0, dp(c, Tokens.SPACE_2), 1f).apply { marginStart = dp(c, Tokens.SPACE_1 / 2) })
-        meter.visibility = View.GONE   // no goal bar: the only lock is the losing streak
-        heroCard.addView(meter, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
-        val ends = LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            setPadding(0, dp(c, Tokens.SPACE_2), 0, 0)
-        }
-        lossLabel = Ui.text(c, "", Ui.T.CAPTION, Ui.RED, bold = true)
-        gainLabel = Ui.text(c, "", Ui.T.CAPTION, Ui.GREEN, bold = true).apply { gravity = Gravity.END }
-        ends.addView(lossLabel, LinearLayout.LayoutParams(0, -2, 1f))
-        midLabel = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED).apply { gravity = Gravity.CENTER }
-        ends.addView(midLabel, LinearLayout.LayoutParams(0, -2, 1f))
-        ends.addView(gainLabel, LinearLayout.LayoutParams(0, -2, 1f))
-        ends.visibility = View.GONE
-        heroCard.addView(ends)
-
-        val boxes = row().apply { setPadding(0, dp(c, Tokens.SPACE_4), 0, 0) }
-        val (b1, v1) = valueBox(L.t("الرصيد الحالي", "Balance now"))
-        val (b2, v2) = valueBox(L.t("بداية اليوم", "Day start"))
-        balanceValue = v1; baseValue = v2
-        boxes.addView(b1, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, Tokens.SPACE_2) })
-        boxes.addView(b2, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, Tokens.SPACE_2) })
-        heroCard.addView(boxes)
-
-        val chips = row().apply { setPadding(0, dp(c, Tokens.SPACE_3), 0, 0) }
-        tradeChip = chip(); buttonsChip = chip()
-        chips.addView(buttonsChip)
-        chips.addView(tradeChip, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(c, Tokens.SPACE_2) })
-        heroCard.addView(chips)
+        streakText = Ui.text(c, "", Ui.T.BODY_SM, weight = 500).startIcon(R.drawable.ic_warning, Ui.MUTED, Tokens.ICON_SM, Tokens.SPACE_2)
+        streakRow.addView(streakText, LinearLayout.LayoutParams(0, -2, 1f))
+        streakDots = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        streakRow.addView(streakDots)
+        heroCard.addView(streakRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_4) })
         col.addView(heroCard)
 
         homeStats = HomeStats(c)
         col.addView(homeStats.view)
-        rulesNote = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED).apply {
-            setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_4), dp(c, Tokens.SPACE_1), 0)
+
+        // The rules in one line; tap to change them in Setup.
+        val rules = Ui.card(c).apply {
+            isClickable = true
+            background = Ui.ripple(c, Ui.rounded(c, Ui.PANEL, Tokens.RADIUS_LG, Ui.STROKE))
+            setOnClickListener { Ui.tick(this); show(Screen.SETTINGS) }
         }
-        col.addView(rulesNote)
+        val rr = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        rr.addView(Ui.text(c, L.t("قواعد الحارس", "Guard rules"), Ui.T.TITLE_SM, bold = true).startIcon(R.drawable.ic_info, Ui.MUTED, Tokens.ICON_MD), LinearLayout.LayoutParams(0, -2, 1f))
+        rr.addView(Ui.text(c, L.t("تعديل", "Edit"), Ui.T.BODY_SM, Ui.BLUE, weight = 500))
+        rr.addView(ImageView(c).apply { setImageDrawable(Ui.icon(c, R.drawable.ic_chevron, Ui.BLUE, Tokens.ICON_SM)) })
+        rules.addView(rr)
+        rulesNote = Ui.para(c, "").apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) }
+        rules.addView(rulesNote)
+        glassLine = Ui.text(c, "", Ui.T.MICRO, Ui.TEXT3).apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) }
+        rules.addView(glassLine)
+        col.addView(rules)
         return col
     }
 
@@ -397,43 +391,61 @@ class MainActivity : Activity() {
             else -> alertCard.visibility = View.GONE
         }
 
-        val goal = prefs.dailyGoalPct
         val ds = prefs.dayState
         val today = ds.dayStart == DayGuard.dayStart(now, zone) && !ds.baseline.isNaN()
         val last = prefs.lastBalance
         val made = if (today && !last.isNaN()) DayGuard.pct(ds, prefs.effectiveBalance) else 0.0
         balanceValue.text = if (last.isNaN()) "—" else money(last)
         baseValue.text = if (today) money(ds.baseline) else "—"
-
-        lossHalf.visibility = View.GONE
-        lossLabel.text = "0%"; lossLabel.setTextColor(Ui.MUTED)
-        midLabel.text = if (goal > 0 && today) L.t("باقي ${pctS(DayGuard.left(ds, prefs.effectiveBalance, goal))}", "${pctS(DayGuard.left(ds, prefs.effectiveBalance, goal))} left") else ""
-        gainLabel.text = if (goal > 0) L.t("الهدف ${trim(goal)}%", "Goal ${trim(goal)}%") else ""
+        val maxStake = DayGuard.maxStake(prefs.effectiveBalance, prefs.maxStakePct)
+        stakeValue.text = if (maxStake.isNaN()) "—" else money(maxStake)
+        val alive = on && now - prefs.heartbeat < 6_000L
 
         if (locked) {
             val l = lock!!
-            val left = (l.until - now) / 1000
+            val left = ((l.until - now) / 1000).coerceAtLeast(0)
             lockBadge.visibility = View.VISIBLE
             lockBadge.text = L.t("مقفول", "Locked")
             Ui.style(lockBadge, "primary")
             lockBadge.startIcon(R.drawable.ic_lock, Ui.ON_PRIMARY, Tokens.ICON_SM, Tokens.SPACE_1)
             heroCard.background = Ui.rounded(this, Ui.PANEL, Tokens.RADIUS_LG, Ui.PRIMARY)
+            Ui.setIconBadge(statusIcon, R.drawable.ic_lock, Ui.PRIMARY, Ui.PRIMARY_SOFT)
             val why = when (l.reason) {
                 HourGuard.TP -> L.t("وصلت ربح الساعة", "Hour profit reached")
                 HourGuard.SL -> L.t("وصلت خسارة الساعة", "Hour loss reached")
                 DayGuard.GOAL -> L.t("وصلت هدف اليوم", "Daily goal reached")
                 else -> L.t("خسارتين ورا بعض", "Losses in a row")
             }
-            hourTitle.text = why + L.t("، بيفتح ${clock(l.until)}", ", opens ${clock(l.until)}")
+            statusTitle.text = L.t("كيوتكس مقفول", "Quotex is locked")
+            statusSub.text = why
+            hourTitle.text = L.t("بيفتح الساعة ${clock(l.until)}، باقي", "Opens at ${clock(l.until)}, time left")
             changeText.text = String.format(Locale.US, "%d:%02d:%02d", left / 3600, left / 60 % 60, left % 60)
             changeText.setTextColor(Ui.ORANGE)
+            val total = prefs.streakLockMinutes * 60_000L
+            val part = if (total > 0) ((l.until - now).toFloat() / total).coerceIn(0f, 1f) else 0f
+            lockBar.visibility = View.VISIBLE
+            (lockBar.getChildAt(0).layoutParams as LinearLayout.LayoutParams).weight = part
+            (lockBar.getChildAt(1).layoutParams as LinearLayout.LayoutParams).weight = 1f - part
+            lockBar.requestLayout()
         } else {
-            hourTitle.text = L.t("ربح اليوم", "Today's profit")
+            lockBar.visibility = View.GONE
             lockBadge.visibility = if (on) View.VISIBLE else View.GONE
             lockBadge.text = L.t("مفتوح", "Open")
             Ui.style(lockBadge, "up")
             lockBadge.startIcon(R.drawable.ic_lock_open, Ui.GREEN, Tokens.ICON_SM, Tokens.SPACE_1)
             heroCard.background = Ui.rounded(this, Ui.PANEL, Tokens.RADIUS_LG, Ui.STROKE)
+            if (alive) {
+                Ui.setIconBadge(statusIcon, R.drawable.ic_shield, Ui.GREEN, Ui.UP_SOFT)
+                statusTitle.text = L.t("الحارس عم يراقب", "Guard is watching")
+                val age = (now - prefs.lastSeenAt) / 1000
+                statusSub.text = if (last.isNaN() || prefs.lastSeenAt <= 0L) L.t("افتح كيوتكس ليقرا الرصيد", "Open Quotex so it can read the balance")
+                    else L.t("آخر قراءة للرصيد ${ago(age)}", "Balance read ${ago(age)}")
+            } else {
+                Ui.setIconBadge(statusIcon, R.drawable.ic_warning, Ui.RED, Ui.DOWN_SOFT)
+                statusTitle.text = if (on) L.t("الخدمة واقفة", "Service not running") else L.t("الحماية مطفية", "Protection is off")
+                statusSub.text = L.t("شغّل مراقب الشاشة من الضبط", "Turn on the screen watcher in Setup")
+            }
+            hourTitle.text = L.t("ربح اليوم", "Today's profit")
             if (today && !last.isNaN()) {
                 changeText.text = String.format(Locale.US, "%+.2f%%", made)
                 changeText.setTextColor(if (made > 0) Ui.GREEN else if (made < 0) Ui.RED else Ui.TEXT)
@@ -442,26 +454,36 @@ class MainActivity : Activity() {
                 changeText.setTextColor(Ui.MUTED)
             }
         }
-        val goalLock = lock?.reason == DayGuard.GOAL
-        if (goalLock) midLabel.text = L.t("وصلت الهدف", "Goal reached")
-        setMeter(if (goalLock) 1f else if (goal > 0) (made / goal).coerceIn(0.0, 1.0).toFloat() else 0f, 0f)
 
-        val maxStake = DayGuard.maxStake(prefs.effectiveBalance, prefs.maxStakePct)
-        tradeChip.text = if (maxStake.isNaN()) L.t("حد المبلغ —", "Max stake —") else L.t("حد المبلغ ${money(maxStake)}", "Max stake ${money(maxStake)}")
-        tradeChip.startIcon(R.drawable.ic_touch, Ui.MUTED, Tokens.ICON_SM, Tokens.SPACE_1)
         val nLoss = prefs.lossesInRow
         val streak = if (today) ds.lossStreak else 0
-        buttonsChip.text = L.t("خسارات ورا بعض $streak من $nLoss", "Losses in a row $streak / $nLoss")
-        buttonsChip.textSize = Ui.T.BODY_SM
-        Ui.style(buttonsChip, if (streak > 0) "down" else "")
-        buttonsChip.startIcon(R.drawable.ic_warning, if (streak > 0) Ui.RED else Ui.MUTED, Tokens.ICON_SM, Tokens.SPACE_1)
-        buttonsChip.visibility = if (nLoss > 0) View.VISIBLE else View.GONE
+        streakRow.visibility = if (nLoss > 0) View.VISIBLE else View.GONE
+        streakText.text = L.t("خسارات ورا بعض $streak من $nLoss", "Losses in a row $streak of $nLoss")
+        streakText.startIcon(R.drawable.ic_warning, if (streak > 0) Ui.RED else Ui.MUTED, Tokens.ICON_SM, Tokens.SPACE_2)
+        if (streakDots.childCount != nLoss.coerceAtMost(10)) {
+            streakDots.removeAllViews()
+            repeat(nLoss.coerceAtMost(10)) {
+                streakDots.addView(View(this).apply { background = Ui.rounded(this@MainActivity, Ui.STROKE_STRONG, Tokens.RADIUS_PILL) },
+                    LinearLayout.LayoutParams(dp(this, Tokens.SPACE_3), dp(this, Tokens.SPACE_3)).apply { marginStart = dp(this@MainActivity, Tokens.SPACE_1) })
+            }
+        }
+        for (i in 0 until streakDots.childCount) {
+            (streakDots.getChildAt(i).background as android.graphics.drawable.GradientDrawable).setColor(if (i < streak) Ui.RED else Ui.STROKE_STRONG)
+        }
 
         homeStats.refresh()
         rulesNote.text = L.t(
-            "القفل الوحيد: $nLoss خسارات ورا بعض بتقفل كيوتكس ${prefs.streakLockMinutes} دقيقة.\nوكمان: المبلغ ما بيزيد عن ${trim(prefs.maxStakePct)}% من الرصيد، وصفقة وحدة بنفس الوقت.",
-            "The only lock: $nLoss losses in a row lock Quotex for ${prefs.streakLockMinutes} min.\nAlso: stake at most ${trim(prefs.maxStakePct)}% of the balance, one trade at a time.",
-        ) + if (locked) "\n\n" + L.t("فحص الزجاج: ", "Glass check: ") + prefs.glassDiag.ifEmpty { "-" } else ""
+            "$nLoss خسارات ورا بعض بتقفل كيوتكس ${prefs.streakLockMinutes} دقيقة. المبلغ ما بيزيد عن ${trim(prefs.maxStakePct)}% من الرصيد، وصفقة وحدة بنفس الوقت.",
+            "$nLoss losses in a row lock Quotex for ${prefs.streakLockMinutes} min. Stake at most ${trim(prefs.maxStakePct)}% of the balance, one trade at a time.",
+        )
+        glassLine.visibility = if (locked) View.VISIBLE else View.GONE
+        glassLine.text = L.t("فحص الزجاج: ", "Glass check: ") + prefs.glassDiag.ifEmpty { "-" }
+    }
+
+    private fun ago(sec: Long) = when {
+        sec < 60 -> L.t("من $sec ثانية", "${sec}s ago")
+        sec < 3600 -> L.t("من ${sec / 60} دقيقة", "${sec / 60} min ago")
+        else -> L.t("من ${sec / 3600} ساعة", "${sec / 3600} h ago")
     }
 
     private fun pctS(v: Double) = String.format(Locale.US, "%.1f%%", v)
@@ -473,14 +495,6 @@ class MainActivity : Activity() {
         alertAction.setOnClickListener { onClick() }
     }
 
-    private fun setMeter(gain: Float, loss: Float) {
-        (gainFill.layoutParams as LinearLayout.LayoutParams).weight = gain
-        (gainRest.layoutParams as LinearLayout.LayoutParams).weight = 1f - gain
-        (lossFill.layoutParams as LinearLayout.LayoutParams).weight = loss
-        (lossRest.layoutParams as LinearLayout.LayoutParams).weight = 1f - loss
-        gainFill.requestLayout(); lossFill.requestLayout()
-    }
-
     // ================= Settings =================
 
     private fun settingsPage(): LinearLayout {
@@ -488,14 +502,17 @@ class MainActivity : Activity() {
         val col = page()
 
         val rules = Ui.card(c, L.t("قواعد الحارس", "Guard rules"))
-        rules.addView(label(L.t("خسارات ورا بعض بتقفل", "Losses in a row that lock")))
+        fun hint(t: String) = Ui.label(c, t, Ui.TEXT3).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, 0) }
+        rules.addView(label(L.t("خسارات ورا بعض بتقفل", "Losses in a row that lock")).startIcon(R.drawable.ic_lock, Ui.MUTED, Tokens.ICON_SM))
         rules.addView(numberStepper(prefs.lossesInRow.toDouble(), 1.0, 0.0) { prefs.lossesInRow = it.toInt() })
-        rules.addView(label(L.t("مدة قفل الخسارات (دقيقة)", "Losing-streak lock (minutes)")))
+        rules.addView(hint(L.t("صفر يعني بلا قفل", "0 means no lock")))
+        rules.addView(label(L.t("مدة القفل (دقيقة)", "Lock length (minutes)")).startIcon(R.drawable.ic_timer, Ui.MUTED, Tokens.ICON_SM))
         rules.addView(numberStepper(prefs.streakLockMinutes.toDouble(), 15.0, 1.0) { prefs.streakLockMinutes = it.toInt() })
-        rules.addView(label(L.t("أكبر مبلغ للصفقة % من الرصيد", "Max stake, % of balance")))
+        rules.addView(label(L.t("أكبر مبلغ للصفقة % من الرصيد", "Max stake, % of balance")).startIcon(R.drawable.ic_coins, Ui.MUTED, Tokens.ICON_SM))
         rules.addView(numberStepper(prefs.maxStakePct, 0.5, 0.0) { prefs.maxStakePct = it })
-        rules.addView(Ui.text(c, L.t("التغيير ما بيفك قفل شغّال هلأ. كيوتكس بكروم بينعرف لحاله.", "Changing this does not lift a lock that is on now. Quotex in Chrome is found by itself."), Ui.T.CAPTION, Ui.MUTED).apply {
-            setPadding(0, dp(c, Tokens.SPACE_3), 0, 0)
+        rules.addView(hint(L.t("إذا المبلغ أكبر، بتتغطى أزرار الشراء والبيع", "If the stake is bigger, Buy and Sell get covered")))
+        rules.addView(Ui.para(c, L.t("التغيير ما بيفك قفل شغّال هلأ. كيوتكس بكروم بينعرف لحاله.", "Changing this does not lift a lock that is on now. Quotex in Chrome is found by itself.")).apply {
+            setPadding(0, dp(c, Tokens.SPACE_4), 0, 0)
         })
         col.addView(rules)
 
@@ -508,14 +525,14 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         perms.addView(statusRow(notifDot, notifText, notifLink))
-        perms.addView(Ui.text(c, L.t("تنبيه: الطبقة بتمنع الضغط بس. إذا طفيت مراقب الشاشة أو فتحت كيوتكس من جهاز تاني، القفل ما بيشتغل.", "Note: the glass only blocks taps. If you turn off the screen watcher or open Quotex on another device, the lock does not work."), Ui.T.CAPTION, Ui.ORANGE).apply {
+        perms.addView(Ui.para(c, L.t("تنبيه: الطبقة بتمنع الضغط بس. إذا طفيت مراقب الشاشة أو فتحت كيوتكس من جهاز تاني، القفل ما بيشتغل.", "Note: the glass only blocks taps. If you turn off the screen watcher or open Quotex on another device, the lock does not work."), Ui.ORANGE, Ui.T.CAPTION).apply {
             setPadding(0, dp(c, Tokens.SPACE_3), 0, 0)
         })
         col.addView(perms)
 
         val upd = Ui.card(c, L.t("التحديث", "Update"))
-        upd.addView(Ui.text(c, L.t("النسخة الحالية ${versionName()}", "Current version ${versionName()}"), Ui.T.BODY))
-        upd.addView(Ui.outline(c, L.t("دوّر على تحديث", "Check for update"), Ui.BLUE) { checkUpdate(manual = true) })
+        upd.addView(Ui.text(c, L.t("النسخة الحالية ${versionName()}", "Current version ${versionName()}"), Ui.T.BODY_SM, Ui.MUTED))
+        upd.addView(Ui.outline(c, L.t("دوّر على تحديث", "Check for update"), Ui.BLUE) { checkUpdate(manual = true) }.startIcon(R.drawable.ic_refresh, Ui.TEXT, Tokens.ICON_SM))
         col.addView(upd)
 
         advanced = Ui.card(c, L.t("فحص", "Diagnostics")).apply { visibility = View.GONE }
@@ -526,15 +543,18 @@ class MainActivity : Activity() {
             toggle.text = if (showIt) L.t("إخفاء الفحص ▴", "Hide diagnostics ▴") else L.t("إظهار الفحص ▾", "Show diagnostics ▾")
         }
         toggle.setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_4), 0, 0)
-        col.addView(Ui.outline(c, L.t("جرّب زجاج القفل (15 ثانية)", "Test the lock glass (15 s)"), Ui.PRIMARY) {
+        val tools = Ui.card(c, L.t("أدوات", "Tools"))
+        tools.addView(Ui.outline(c, L.t("جرّب زجاج القفل (15 ثانية)", "Test the lock glass (15 s)"), Ui.PRIMARY) {
             val s = com.tradeguard.app.watcher.ScreenWatcherService.instance
             if (s == null) toast(L.t("شغّل مراقب الشاشة أول", "Turn on the screen watcher first"))
             else { s.startGlassTest(); toast(L.t("روح هلأ على كيوتكس وجرب تكبس", "Go to Quotex now and try to press")) }
-        })
-        col.addView(Ui.outline(c, L.t("السماح بالظهور فوق التطبيقات", "Allow display over other apps")) {
+        }.startIcon(R.drawable.ic_touch, Ui.PRIMARY, Tokens.ICON_SM))
+        tools.addView(Ui.outline(c, L.t("السماح بالظهور فوق التطبيقات", "Allow display over other apps")) {
             try { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) { }
-        })
-        glassInfo = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED); col.addView(glassInfo)
+        }.startIcon(R.drawable.ic_shield, Ui.TEXT, Tokens.ICON_SM))
+        glassInfo = Ui.text(c, "", Ui.T.MICRO, Ui.TEXT3).apply { setPadding(0, dp(c, Tokens.SPACE_3), 0, 0) }
+        tools.addView(glassInfo)
+        col.addView(tools)
         col.addView(toggle)
         advanced.addView(Ui.outline(c, L.t("جرّب الإشعار", "Test notification")) {
             if (!Notifier.canNotify(this)) toast(L.t("لازم تسمح بالإشعارات أول", "Allow notifications first"))
@@ -787,19 +807,6 @@ class MainActivity : Activity() {
         box.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         box.addView(Ui.roundIcon(this, "+") { bump(+1) })
         return box
-    }
-
-    private fun valueBox(title: String): Pair<LinearLayout, TextView> {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Ui.rounded(this@MainActivity, Ui.FIELD, Tokens.RADIUS_LG)
-            val p = dp(this@MainActivity, Tokens.SPACE_3)
-            setPadding(p, dp(this@MainActivity, Tokens.SPACE_2), p, dp(this@MainActivity, Tokens.SPACE_3))
-        }
-        box.addView(Ui.label(this, title))
-        val v = Ui.text(this, "—", Ui.T.TITLE_SM, bold = true)
-        box.addView(v)
-        return box to v
     }
 
     private fun statusRow(dot: View, text: TextView, link: TextView) = row().apply {
