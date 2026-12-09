@@ -26,6 +26,8 @@ jobs:
 
       - name: Build old look (before) and new look (after)
         run: |
+          # A high version number, so the app does not offer itself an update while being photographed.
+          export GITHUB_RUN_NUMBER=9999
           git worktree add ../before origin/claude/project-thread-odsw5z
           (cd ../before && gradle --no-daemon assembleDebug)
           cp ../before/app/build/outputs/apk/debug/app-debug.apk before.apk
