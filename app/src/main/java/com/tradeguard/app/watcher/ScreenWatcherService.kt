@@ -184,7 +184,11 @@ class ScreenWatcherService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val pkg = event?.packageName?.toString() ?: return
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            handler.removeCallbacks(frontRunnable); handler.post(frontRunnable)
+        }
+        val pkg = event.packageName?.toString() ?: return
         L.load(this)
         if (neverLock(pkg)) return
         lastEventPkg = pkg
@@ -222,12 +226,21 @@ class ScreenWatcherService : AccessibilityService() {
             watched = true
         }
 
-        if (now - lastScanAt < SCAN_INTERVAL_MS) return
-        lastScanAt = now
+        // Screen reading happens only in poll() (throttled). Reading the whole Quotex page on every
+        // content change made Chrome stutter: the chart froze and pinch/drag stopped working.
+    }
 
-        val root = appRoot() ?: return
-        if (root.packageName?.toString() != pkg) return
-        processScreen(prefs, pkg, root, isBrowser, now)
+    private val frontRunnable = Runnable { frontCheck() }
+
+    /** Another app came to the front: take every glass and the badge off at once (no waiting for the poll). */
+    private fun frontCheck() {
+        try {
+            val pkg = appRoot()?.packageName?.toString()
+            val now = SystemClock.elapsedRealtime()
+            val quotexish = pkg != null && !neverLock(pkg) &&
+                (pkg == quotexPkg || (pkg == quotexPagePkg && now - quotexPageAt < PAGE_FRESH_MS))
+            if (!quotexish) { overlay.hidePress(); overlay.hidePlus(); overlay.hideBadge(); overlay.hideLock(); overlay.hideArmed() }
+        } catch (e: Throwable) { }
     }
 
     /** Reads one Quotex screen: page check, buttons, pair, stake, timer, balance. From events and from the 0.5 s poll. */
@@ -333,7 +346,7 @@ class ScreenWatcherService : AccessibilityService() {
             } else {
                 val isB = isBrowser(pkg)
                 var candidate = isB || pkg == quotexPkg || pkg in prefs.watchedPackages
-                if (!candidate && now - (probed[pkg] ?: -100_000L) >= 3_000L) {
+                if (!candidate && now - (probed[pkg] ?: -100_000L) >= 10_000L) {
                     probed[pkg] = now
                     val ps = Scan(); collect(root, ps, 0)
                     val h = resources.displayMetrics.heightPixels
@@ -343,11 +356,12 @@ class ScreenWatcherService : AccessibilityService() {
                         candidate = true
                     }
                 }
-                if (candidate && now - lastScanAt >= 450L) {
+                val every = if (now < pressUntil + STAKE_GRACE_MS || prefs.openStakes.isNotBlank()) SCAN_BUSY_MS else SCAN_IDLE_MS
+                if (candidate && now - lastScanAt >= every) {
                     lastScanAt = now
                     processScreen(prefs, pkg, root, isB, now)
                 }
-                val onQuotex = pkg == quotexPkg && now - lastQuotexAt < 2_500L
+                val onQuotex = pkg == quotexPkg && now - lastQuotexAt < 4_000L
                 if (onQuotex) ensureTicking()
                 when {
                     onQuotex -> {
@@ -701,10 +715,20 @@ class ScreenWatcherService : AccessibilityService() {
     /** Root of the app window under our glass: never our own overlay windows. */
     private fun appRoot(): AccessibilityNodeInfo? {
         try {
-            val ws = windows
-            val app = ws.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive }
-                ?: ws.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-            app?.root?.let { return it }
+            val dm = resources.displayMetrics
+            val screenArea = dm.widthPixels.toLong() * dm.heightPixels
+            val r = Rect()
+            for (w in windows.sortedByDescending { it.layer }) {
+                if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION && w.type != AccessibilityWindowInfo.TYPE_SYSTEM) continue
+                if (android.os.Build.VERSION.SDK_INT >= 26 && w.isInPictureInPictureMode) continue
+                w.getBoundsInScreen(r)
+                val small = r.width().toLong() * r.height() < screenArea / 4
+                val root = w.root ?: continue
+                val p = root.packageName?.toString() ?: continue
+                if (p == packageName) continue                       // our own glass (app-overlay mode)
+                if (w.type == AccessibilityWindowInfo.TYPE_SYSTEM && small) continue  // status / navigation bar
+                return root                                          // top window: another app, a dialog, the shade...
+            }
         } catch (e: Exception) { }
         return try { rootInActiveWindow } catch (e: Exception) { null }
     }
@@ -722,6 +746,7 @@ class ScreenWatcherService : AccessibilityService() {
             val now = SystemClock.elapsedRealtime()
             // Quotex only when its trade panel (Buy/Sell + Timer) is on screen. A word like "Quotex"
             // alone is not enough (the home screen shows an app icon called Quotex).
+            if (pkg == quotexPagePkg && now - quotexPageAt < PAGE_FRESH_MS) { lastFrontWhy = "page seen"; return true }
             if (now - lastActiveCheckAt < ACTIVE_CHECK_MS) return lastActiveResult && pkg == quotexPagePkg
             lastActiveCheckAt = now
             val scan = Scan()
@@ -782,10 +807,11 @@ class ScreenWatcherService : AccessibilityService() {
 
     companion object {
         @Volatile var instance: ScreenWatcherService? = null
-        private const val SCAN_INTERVAL_MS = 700L
+        private const val SCAN_IDLE_MS = 1500L
+        private const val SCAN_BUSY_MS = 1000L
         private const val TICK_MS = 250L
         private const val PAGE_FRESH_MS = 4000L
-        private const val ACTIVE_CHECK_MS = 800L
+        private const val ACTIVE_CHECK_MS = 2000L
         private const val KICK_AFTER_MS = 3000L
         private const val ARMED_GLASS = false
         /** Wait this long after a trade should have closed before trusting the balance. */
