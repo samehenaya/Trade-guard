@@ -499,6 +499,10 @@ class ScreenWatcherService : AccessibilityService() {
             val profit = (balance - previous) - stake
             results.add((if (profit > 0.004) "win" else if (profit < -0.004) "loss" else "even") to profit)
             stakes = stakes.closeOldest()   // a trade paid back (win or refund)
+        } else if (normalMove && balance > previous + 0.009 && stakes.items.isEmpty() &&
+            com.tradeguard.app.guard.TradeLog.hasOpenDue(prefs.tradeLog, now)) {
+            // The stake drop was never seen (opened and paid between two readings): the rise is the win.
+            results.add("win" to (balance - previous))
         } else if (!normalMove && !previous.isNaN()) {
             stakes = com.tradeguard.app.guard.OpenStakes()   // account switched
         }

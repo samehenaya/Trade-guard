@@ -55,19 +55,10 @@ class HomeStats(private val c: Context, ledger0: String = Prefs.LIVE) {
         val losses = done.count { it.status == "loss" }
         val net = done.sumOf { it.profit }
         val card = Ui.card(c, L.t("اليوم", "Today"))
-        val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(Ui.iconBadge(c, if (net < -0.004) R.drawable.ic_trend_down else R.drawable.ic_trend_up,
-            color(net).let { if (it == Ui.TEXT) Ui.MUTED else it }, soft(net)))
-        val headText = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPaddingRelative(dp(c, Tokens.SPACE_3), 0, 0, 0) }
-        headText.addView(Ui.label(c, L.t("صافي ربح اليوم", "Today's net profit")))
-        headText.addView(Ui.text(c, sign(net), Ui.T.NUM_LG, color(net), bold = true))
-        head.addView(headText, LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(head)
         val (strip, vals) = Ui.statStrip(c, listOf(L.t("الصفقات", "Trades"), L.t("نسبة الفوز", "Win rate"), L.t("ربح / خسارة", "Won / Lost")))
         vals[0].text = done.size.toString()
         vals[1].text = if (done.isEmpty()) "—" else "${wins * 100 / done.size}%"
         vals[2].text = "$wins / $losses"
-        card.addView(Ui.divider(c).apply { (layoutParams as LinearLayout.LayoutParams).setMargins(0, dp(c, Tokens.SPACE_4), 0, dp(c, Tokens.SPACE_4)) })
         card.addView(strip)
         if (done.isNotEmpty()) {
             card.addView(Ui.bar(c, wins.toFloat() / done.size, Ui.GREEN).apply {

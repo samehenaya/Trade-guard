@@ -315,3 +315,17 @@ class FrontGateTest {
         org.junit.Assert.assertFalse(g.isQuotexFront(null, "com.android.chrome", 0))
     }
 }
+
+class TradeLogDueTest {
+    @org.junit.Test fun winWithoutSeenStakeIsSettled() {
+        val tl = com.tradeguard.app.guard.TradeLog
+        val t0 = 1_000_000L
+        var log = tl.open("", com.tradeguard.app.guard.TradeLog.Trade(t0, "EUR/USD", 85, 5, "BUY", 6.0, 100.0, 0.0, "open"))
+        org.junit.Assert.assertFalse(tl.hasOpenDue(log, t0 + 1_000))      // still running
+        org.junit.Assert.assertTrue(tl.hasOpenDue(log, t0 + 5_000))       // time over: a rise now is its win
+        log = tl.settleOldest(log, "win", 5.1)
+        org.junit.Assert.assertEquals("win", tl.parse(log).single().status)
+        org.junit.Assert.assertFalse(tl.hasOpenDue(log, t0 + 5_000))
+        org.junit.Assert.assertFalse(tl.hasOpenDue(tl.open("", com.tradeguard.app.guard.TradeLog.Trade(t0, "X", 0, 5, "?", 1.0, 1.0, 0.0, "open")), t0 + 120_000))
+    }
+}

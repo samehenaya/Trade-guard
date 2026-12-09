@@ -82,6 +82,8 @@ class MainActivity : Activity() {
     private lateinit var streakRow: LinearLayout
     private lateinit var streakText: TextView
     private lateinit var streakDots: LinearLayout
+    private lateinit var heroDots: LinearLayout
+    private lateinit var staleLine: TextView
     private lateinit var glassLine: TextView
     private lateinit var rulesNote: TextView
     private lateinit var homeStats: HomeStats
@@ -120,6 +122,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Prefs(this).migrateRules()
         // Home, Trades and Statistics are the LIVE account only. Demo has its own page.
+        // On open the app shows the account Quotex shows now.
+        Prefs(this).let { it.viewAccount = it.currentAccount }
         prefs = Prefs(this, Prefs(this).viewAccount)
         L.load(this)
         Ui.load(this)
@@ -138,7 +142,16 @@ class MainActivity : Activity() {
         }
 
         val content = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        accentStrip = View(c)
+        content.addView(accentStrip, LinearLayout.LayoutParams(-1, dp(c, 3)))
         content.addView(topBar())
+        accountBar = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Ui.BAR)
+            val p = dp(c, Tokens.SPACE_4)
+            setPadding(p, 0, p, dp(c, Tokens.SPACE_2))
+        }
+        content.addView(accountBar)
         content.addView(Ui.divider(c))
         scroll = ScrollView(c).apply { isFillViewport = true }
         pageHolder = FrameLayout(c)
@@ -173,13 +186,6 @@ class MainActivity : Activity() {
         addView(robot, LinearLayout.LayoutParams(dp(c, Tokens.LOGO_BOX), dp(c, Tokens.LOGO_BOX)).apply { marginStart = dp(c, Tokens.SPACE_2); marginEnd = dp(c, Tokens.SPACE_3) })
         barTitle = Ui.text(c, "", Ui.T.TITLE_SM, bold = true)
         addView(barTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        accountChip = Ui.text(c, "", Ui.T.CAPTION, Ui.GREEN, bold = true).apply {
-            background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_SM)
-            setPadding(dp(c, Tokens.SPACE_2), dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_2), dp(c, Tokens.SPACE_1))
-            isClickable = true
-            setOnClickListener { showAccountMenu(this) }
-        }
-        addView(accountChip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(c, Tokens.SPACE_2) })
         val chip = row().apply {
             gravity = Gravity.CENTER_VERTICAL
             background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_SM)
@@ -341,17 +347,7 @@ class MainActivity : Activity() {
     // ================= Live / Demo =================
 
     private lateinit var pageHolder: FrameLayout
-    private lateinit var accountChip: TextView
     private lateinit var demoUnlock: TextView
-
-    /** Header dropdown: the whole app (Home, Trades, Statistics, Setup) shows Live or Demo. */
-    private fun showAccountMenu(anchor: View) {
-        val m = android.widget.PopupMenu(this, anchor)
-        m.menu.add(0, 1, 0, L.t("حقيقي (Live)", "Live"))
-        m.menu.add(0, 2, 1, L.t("ديمو (Demo)", "Demo"))
-        m.setOnMenuItemClickListener { setView(if (it.itemId == 2) Prefs.DEMO else Prefs.LIVE); true }
-        m.show()
-    }
 
     private fun setView(acc: String) {
         if (acc == prefs.account) return
@@ -366,10 +362,51 @@ class MainActivity : Activity() {
         show(screen)
     }
 
+    private lateinit var accentStrip: View
+    private lateinit var accountBar: LinearLayout
+    private var accountKey = ""
+
+    /** Account colour: Live = yellow (real money), Demo = blue. */
+    private fun accColor(acc: String) = if (acc == Prefs.DEMO) Ui.BLUE else Ui.PRIMARY
+
+    /**
+     * Live | Demo toggle under the header: one tap switches every tab. A dot marks the account
+     * Quotex shows now (the one the guard is applying). A thin strip on top keeps the colour in sight.
+     */
     private fun refreshAccountChip() {
-        val demo = prefs.isDemo
-        accountChip.text = (if (demo) L.t("ديمو", "DEMO") else L.t("حقيقي", "LIVE")) + "  ▾"
-        accountChip.setTextColor(if (demo) Ui.ORANGE else Ui.GREEN)
+        val view = prefs.account
+        val watching = Prefs(this).currentAccount
+        val key = "$view|$watching|${L.ar}"
+        accentStrip.setBackgroundColor(accColor(view))
+        if (key == accountKey) return
+        accountKey = key
+        accountBar.removeAllViews()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = Ui.rounded(this@MainActivity, Ui.FIELD, Tokens.RADIUS_MD)
+            val g = dp(this@MainActivity, Tokens.SPACE_1)
+            setPadding(g, g, g, g)
+        }
+        for ((acc, label) in listOf(Prefs.LIVE to L.t("حقيقي", "Live"), Prefs.DEMO to L.t("ديمو", "Demo"))) {
+            val on = acc == view
+            val col = accColor(acc)
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                minimumHeight = dp(this@MainActivity, Tokens.CONTROL_H_MD - 4)
+                background = if (on) Ui.rounded(this@MainActivity, col, Tokens.RADIUS_SM) else null
+                isClickable = true
+                contentDescription = label
+                setOnClickListener { if (!on) { Ui.tick(this); setView(acc) } }
+            }
+            if (acc == watching) cell.addView(View(this).apply {
+                background = Ui.rounded(this@MainActivity, if (!on) col else if (acc == Prefs.DEMO) Ui.ON_COLOR else Ui.ON_PRIMARY, Tokens.RADIUS_PILL)
+            }, LinearLayout.LayoutParams(dp(this, 8), dp(this, 8)).apply { marginEnd = dp(this@MainActivity, Tokens.SPACE_2) })
+            val fg = if (!on) Ui.MUTED else if (acc == Prefs.DEMO) Ui.ON_COLOR else Ui.ON_PRIMARY
+            cell.addView(Ui.text(this, label, Ui.T.BODY_SM, fg, weight = if (on) 700 else 500))
+            box.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        accountBar.addView(box, LinearLayout.LayoutParams(-1, -2))
     }
 
     // ================= Home =================
@@ -414,14 +451,24 @@ class MainActivity : Activity() {
         hourTitle = Ui.label(c, "")
         heroCard.addView(hourTitle)
         changeText = Ui.text(c, "—", Ui.T.NUM_XL, bold = true).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, 0) }
-        heroCard.addView(changeText, LinearLayout.LayoutParams(-1, -2))
+        val bigRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        bigRow.addView(changeText, LinearLayout.LayoutParams(0, -2, 1f))
+        heroDots = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        bigRow.addView(heroDots)
+        heroCard.addView(bigRow, LinearLayout.LayoutParams(-1, -2))
         lockBar = Ui.bar(c, 0f, Ui.ORANGE).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(c, Tokens.SPACE_3) }
         heroCard.addView(lockBar)
 
         // Balance, day start, stake limit side by side.
-        val (strip, vals) = Ui.statStrip(c, listOf(L.t("الرصيد", "Balance"), L.t("بداية اليوم", "Day start"), L.t("حد المبلغ", "Max stake")))
+        val (strip, vals) = Ui.statStrip(c, listOf(L.t("الرصيد", "Balance"), L.t("اليوم", "Today"), L.t("حد المبلغ", "Max stake")))
         balanceValue = vals[0]; baseValue = vals[1]; stakeValue = vals[2]
         heroCard.addView(strip, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_4) })
+        staleLine = Ui.text(c, "", Ui.T.BODY_SM, Ui.ORANGE, weight = 500).apply {
+            background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_MD)
+            val p = dp(c, Tokens.SPACE_3); setPadding(p, p, p, p)
+            visibility = View.GONE
+        }
+        heroCard.addView(staleLine, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_3) })
 
         // Losing streak: one dot per allowed loss, filled red as losses come.
         streakRow = row().apply {
@@ -491,7 +538,14 @@ class MainActivity : Activity() {
         val last = prefs.lastBalance
         val made = if (today && !last.isNaN()) DayGuard.pct(ds, prefs.effectiveBalance) else 0.0
         balanceValue.text = if (last.isNaN()) "—" else money(last)
-        baseValue.text = if (today) money(ds.baseline) else "—"
+        baseValue.text = if (today && !last.isNaN()) String.format(Locale.US, "%+.1f%%", made) else "—"
+        baseValue.setTextColor(if (!today || last.isNaN() || made == 0.0) Ui.TEXT else if (made > 0) Ui.GREEN else Ui.RED)
+        // Old balance: say so plainly, the numbers here are not current.
+        val staleSec = (now - prefs.lastSeenAt) / 1000
+        val stale = !last.isNaN() && prefs.lastSeenAt > 0 && staleSec > 60
+        staleLine.visibility = if (stale) View.VISIBLE else View.GONE
+        if (stale) staleLine.text = L.t("⚠ الرصيد قديم، آخر قراءة ${ago(staleSec)}. افتح كيوتكس ليتحدّث.", "⚠ Balance is old, last read ${ago(staleSec)}. Open Quotex to update it.")
+        balanceValue.setTextColor(if (stale) Ui.MUTED else Ui.TEXT)
         val maxStake = DayGuard.maxStake(prefs.effectiveBalance, prefs.maxStakePct)
         stakeValue.text = if (maxStake.isNaN()) "—" else money(maxStake)
         val alive = on && now - prefs.heartbeat < 6_000L
@@ -540,19 +594,28 @@ class MainActivity : Activity() {
                 statusTitle.text = if (on) L.t("الخدمة واقفة", "Service not running") else L.t("الحماية مطفية", "Protection is off")
                 statusSub.text = L.t("شغّل مراقب الشاشة من الضبط", "Turn on the screen watcher in Setup")
             }
-            hourTitle.text = L.t("ربح اليوم", "Today's profit")
-            if (today && !last.isNaN()) {
-                changeText.text = String.format(Locale.US, "%+.2f%%", made)
-                changeText.setTextColor(if (made > 0) Ui.GREEN else if (made < 0) Ui.RED else Ui.TEXT)
-            } else {
-                changeText.text = "—"
-                changeText.setTextColor(Ui.MUTED)
+            // The main rule is the big number: losses in a row.
+            val st = if (today) ds.lossStreak else 0
+            hourTitle.text = L.t("خسارات ورا بعض (القاعدة الأساسية)", "Losses in a row (the main rule)")
+            changeText.text = if (prefs.lossesInRow > 0) "$st / ${prefs.lossesInRow}" else L.t("مطفي", "Off")
+            changeText.setTextColor(if (st > 0) Ui.RED else Ui.TEXT)
+        }
+        val nDots = if (locked) 0 else prefs.lossesInRow.coerceAtMost(10)
+        val stNow = if (today) ds.lossStreak else 0
+        if (heroDots.childCount != nDots) {
+            heroDots.removeAllViews()
+            repeat(nDots) {
+                heroDots.addView(View(this).apply { background = Ui.rounded(this@MainActivity, Ui.STROKE_STRONG, Tokens.RADIUS_PILL) },
+                    LinearLayout.LayoutParams(dp(this, 18), dp(this, 18)).apply { marginStart = dp(this@MainActivity, Tokens.SPACE_2) })
             }
+        }
+        for (i in 0 until heroDots.childCount) {
+            (heroDots.getChildAt(i).background as android.graphics.drawable.GradientDrawable).setColor(if (i < stNow) Ui.RED else Ui.STROKE_STRONG)
         }
 
         val nLoss = prefs.lossesInRow
         val streak = if (today) ds.lossStreak else 0
-        streakRow.visibility = if (nLoss > 0) View.VISIBLE else View.GONE
+        streakRow.visibility = View.GONE   // now the hero's big number
         streakText.text = L.t("خسارات ورا بعض $streak من $nLoss", "Losses in a row $streak of $nLoss")
         streakText.startIcon(R.drawable.ic_warning, if (streak > 0) Ui.RED else Ui.MUTED, Tokens.ICON_SM, Tokens.SPACE_2)
         if (streakDots.childCount != nLoss.coerceAtMost(10)) {

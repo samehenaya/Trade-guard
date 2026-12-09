@@ -39,6 +39,14 @@ object TradeLog {
         return format(list.toMutableList().also { it[i] = it[i].copy(profit = p, status = status) })
     }
 
+    /**
+     * An open trade whose time is (nearly) over, still waiting for a result. Used when the balance
+     * rises but no stake drop was seen (a short trade opened and paid between two readings): that rise
+     * is the trade's win, so it is not left "unknown".
+     */
+    fun hasOpenDue(text: String, now: Long): Boolean =
+        parse(text).any { it.status == "open" && now >= it.openMs + it.sec * 1000L - 1500L && now <= it.openMs + it.sec * 1000L + 60_000L }
+
     /** Open trades with no result long after their time: "unknown" (the stake was never seen). */
     fun expireOld(text: String, now: Long): String {
         val list = parse(text)
