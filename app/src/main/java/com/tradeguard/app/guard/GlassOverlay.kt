@@ -194,5 +194,36 @@ class GlassOverlay(private val service: AccessibilityService) {
         bannerView = null
     }
 
+    private var badgeView: TextView? = null
+
+    /** Small pill at the very top of Quotex: shows the guard is watching (touch-through). */
+    fun showBadge(text: String, ok: Boolean) {
+        var v = badgeView
+        if (v == null) {
+            v = TextView(service).apply {
+                textSize = 11f
+                typeface = Ui.face(service, 600)
+                val px = dp(service, Tokens.SPACE_2); val py = dp(service, 2)
+                setPadding(px, py, px, py)
+                maxLines = 1
+            }
+            val p = params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+                flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = dp(service, 2)
+            }
+            if (!add(v, p)) return
+            badgeView = v
+        }
+        if (v.text != text) v.text = text
+        v.setTextColor(if (ok) Color.WHITE else Color.BLACK)
+        v.background = Ui.rounded(service, if (ok) Color.parseColor("#0ECB81") else Color.parseColor("#F0B90B"), Tokens.RADIUS_PILL)
+    }
+
+    fun hideBadge() {
+        badgeView?.let { try { wm.removeView(it) } catch (e: Exception) { } }
+        badgeView = null
+    }
+
     fun hideAll() { hidePress(); hideLock(); hidePlus(); hideBanner() }
 }

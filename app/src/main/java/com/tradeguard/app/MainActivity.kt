@@ -388,6 +388,9 @@ class MainActivity : Activity() {
             !on -> banner(L.t("مراقب الشاشة مطفي. الحماية مش شغّالة.", "Screen watcher is off. Protection is not working."), L.t("تشغيل", "Turn on")) {
                 openServiceSettings()
             }
+            now - prefs.heartbeat > 6_000L -> banner(L.t("الخدمة مفعّلة بس واقفة. طفّيها وشغّلها من جديد.", "The service is on but not running. Turn it off and on again."), L.t("فتح", "Open")) {
+                openServiceSettings()
+            }
             !n -> banner(L.t("الإشعارات ممنوعة.", "Notifications are blocked."), L.t("سماح", "Allow")) {
                 if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
             }
@@ -584,8 +587,14 @@ class MainActivity : Activity() {
         val on = isServiceEnabled()
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        Ui.setDot(chipDot, on)
-        chipText.text = if (on) L.t("الحماية شغّالة", "Protected") else L.t("مطفي", "Off")
+        // "On" in settings is not enough: the service must also be alive (heartbeat in the last 6 s).
+        val alive = on && now - prefs.heartbeat < 6_000L
+        Ui.setDot(chipDot, alive)
+        chipText.text = when {
+            alive -> L.t("الحماية شغّالة", "Protected")
+            on -> L.t("الخدمة واقفة", "Not running")
+            else -> L.t("مطفي", "Off")
+        }
         when (screen) {
             Screen.HOME -> refreshHome(on, now, zone)
             Screen.STATS -> stats.refresh()

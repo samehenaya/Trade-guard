@@ -60,6 +60,12 @@ class ScreenWatcherService : AccessibilityService() {
     private val tickRunnable = Runnable { tick() }
     private var testUntil = 0L
     private var lastEventPkg = ""
+    private var lastEventAt = 0L
+    private var lastSeen = ""
+    private var lastQuotexAt = 0L
+    private var lastBalanceAt = 0L
+    private var pollTick = 0
+    private val pollRunnable = Runnable { poll() }
     private var leaveUntil = 0L          // after "Leave": no lock glass for a moment, so it can never trap the phone
     private val homeApps: Set<String> by lazy {
         try {
@@ -109,6 +115,7 @@ class ScreenWatcherService : AccessibilityService() {
             if (!hs.baseline.isNaN() && hs.baseline < 1.0) p.hourState = hs.copy(baseline = Double.NaN, lockUntil = 0L, reason = "")
         }
         ensureTicking()
+        handler.post(pollRunnable)
         scheduleHour()
         handler.postDelayed(updateRunnable, 60_000L)
     }
@@ -169,6 +176,7 @@ class ScreenWatcherService : AccessibilityService() {
     override fun onDestroy() {
         if (instance === this) instance = null
         handler.removeCallbacks(tickRunnable)
+        handler.removeCallbacks(pollRunnable)
         handler.removeCallbacks(hourRunnable)
         handler.removeCallbacks(updateRunnable)
         if (::overlay.isInitialized) overlay.hideAll()
@@ -180,6 +188,7 @@ class ScreenWatcherService : AccessibilityService() {
         L.load(this)
         if (neverLock(pkg)) return
         lastEventPkg = pkg
+        lastEventAt = SystemClock.elapsedRealtime()
         val prefs = Prefs(this)
         val keywords = prefs.keywords
 
@@ -218,9 +227,15 @@ class ScreenWatcherService : AccessibilityService() {
 
         val root = appRoot() ?: return
         if (root.packageName?.toString() != pkg) return
+        processScreen(prefs, pkg, root, isBrowser, now)
+    }
 
+    /** Reads one Quotex screen: page check, buttons, pair, stake, timer, balance. From events and from the 0.5 s poll. */
+    private fun processScreen(prefs: Prefs, pkg: String, root: AccessibilityNodeInfo, isBrowser: Boolean, now: Long) {
+        val keywords = prefs.keywords
         val scan = Scan()
         collect(root, scan, 0)
+        lastSeen = "n=${scan.nodes}"
         val screenHeight = resources.displayMetrics.heightPixels
         val words = TradeScreen.words(prefs.buttonWords)
         val box = TradeScreen.findButtons(scan.texts, screenHeight, words)
@@ -232,9 +247,11 @@ class ScreenWatcherService : AccessibilityService() {
             val isQuotexPage = scan.mentionsKeyword(keywords) || (box != null && timer != null)
             quotexPageAt = if (isQuotexPage) now else 0L
             quotexPagePkg = pkg
-            if (!isQuotexPage) return
+            if (!isQuotexPage) { lastSeen += " not-quotex"; return }
         }
         quotexPkg = pkg
+        lastQuotexAt = now
+        lastSeen += " btn=${box != null} timer=${timer ?: "-"}"
         if (prefs.activeLock() != null) ensureTicking()
 
         if (box != null) buttons = Rect(box.left, box.top, box.right, box.bottom)
@@ -299,7 +316,60 @@ class ScreenWatcherService : AccessibilityService() {
         prefs.recentApps = (listOf("$pkg|${label.replace('|', ' ').take(40)}") + lines).take(6).joinToString("\n")
     }
 
+    /**
+     * Every 0.5 s: read the app on screen ourselves. Quotex (Chrome / web app) does not always send
+     * accessibility events, so the guard must not depend on them. Also drives the on-screen badge.
+     */
+    private fun poll() {
+        try {
+            val prefs = Prefs(this)
+            val now = SystemClock.elapsedRealtime()
+            pollTick++
+            if (pollTick % 4 == 0) prefs.heartbeat = System.currentTimeMillis()
+            val root = appRoot()
+            val pkg = root?.packageName?.toString()
+            if (root == null || pkg == null || neverLock(pkg)) {
+                overlay.hideBadge()
+            } else {
+                val isB = isBrowser(pkg)
+                var candidate = isB || pkg == quotexPkg || pkg in prefs.watchedPackages
+                if (!candidate && now - (probed[pkg] ?: -100_000L) >= 3_000L) {
+                    probed[pkg] = now
+                    val ps = Scan(); collect(root, ps, 0)
+                    val h = resources.displayMetrics.heightPixels
+                    val pb = TradeScreen.findButtons(ps.texts, h, TradeScreen.words(prefs.buttonWords))
+                    if (pb != null && TradeScreen.findTimerSeconds(ps.texts, h, pb) != null) {
+                        prefs.watchedPackages = prefs.watchedPackages + pkg
+                        candidate = true
+                    }
+                }
+                if (candidate && now - lastScanAt >= 450L) {
+                    lastScanAt = now
+                    processScreen(prefs, pkg, root, isB, now)
+                }
+                val onQuotex = pkg == quotexPkg && now - lastQuotexAt < 2_500L
+                if (onQuotex) ensureTicking()
+                when {
+                    onQuotex -> {
+                        val lock = prefs.activeLock()
+                        val bal = if (prefs.lastBalance.isNaN()) "—" else money(prefs.lastBalance)
+                        val ago = if (lastBalanceAt == 0L) "-" else "${(now - lastBalanceAt) / 1000}s"
+                        val st = if (lock != null) L.t("مقفول", "LOCKED") else L.t("خسارات ${prefs.dayState.lossStreak}/${prefs.lossesInRow}", "losses ${prefs.dayState.lossStreak}/${prefs.lossesInRow}")
+                        overlay.showBadge("● " + L.t("الحارس يراقب", "Guard watching") + " · $bal ($ago) · $st", true)
+                    }
+                    candidate -> overlay.showBadge("○ " + L.t("الحارس: مش شايف كيوتكس", "Guard: no Quotex") + " · $lastSeen", false)
+                    else -> overlay.hideBadge()
+                }
+            }
+        } catch (e: Throwable) {
+            try { Prefs(this).glassDiag = "poll error: " + e.javaClass.simpleName + " " + (e.message ?: "").take(120) } catch (x: Throwable) { }
+        }
+        handler.removeCallbacks(pollRunnable)
+        handler.postDelayed(pollRunnable, 500L)
+    }
+
     private fun onStableBalance(prefs: Prefs, balance: Double) {
+        lastBalanceAt = SystemClock.elapsedRealtime()
         val previous = prefs.lastBalance
         prefs.lastBalance = balance
         prefs.lastSeenAt = System.currentTimeMillis()

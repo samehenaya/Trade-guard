@@ -39,6 +39,11 @@ class Prefs(context: Context) {
         get() = sp.getString("glass_diag", "") ?: ""
         set(v) = sp.edit().putString("glass_diag", v).apply()
 
+    /** Wall-clock time the service last showed it is alive (written every ~2 s). */
+    var heartbeat: Long
+        get() = sp.getLong("heartbeat", 0L)
+        set(v) = sp.edit().putLong("heartbeat", v).apply()
+
     var lastDiagnostics: String
         get() = sp.getString(KEY_DIAG, "") ?: ""
         set(v) = sp.edit().putString(KEY_DIAG, v).apply()
