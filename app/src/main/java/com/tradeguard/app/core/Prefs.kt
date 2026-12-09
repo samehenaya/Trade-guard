@@ -100,7 +100,7 @@ class Prefs(context: Context) {
 
     /** Daily goal in percent of the day's first balance. Reached = locked until the end of the day. 0 = off. */
     var dailyGoalPct: Double
-        get() = getDouble("daily_goal_pct", 50.0)
+        get() = getDouble("daily_goal_pct", 0.0)
         set(v) = putDouble("daily_goal_pct", v.coerceIn(0.0, 1000.0))
 
     /** Losing trades in a row that lock Quotex. 0 = off. */
@@ -147,9 +147,19 @@ class Prefs(context: Context) {
 
     /** One-time switch to the day rules: the old hourly limits are turned off. */
     fun migrateRules() {
-        if (sp.getBoolean("rules_v2", false)) return
-        putDouble("hour_tp_pct", 0.0); putDouble("hour_sl_pct", 0.0)
-        sp.edit().putBoolean("rules_v2", true).apply()
+        if (!sp.getBoolean("rules_v2", false)) {
+            putDouble("hour_tp_pct", 0.0); putDouble("hour_sl_pct", 0.0)
+            sp.edit().putBoolean("rules_v2", true).apply()
+        }
+        // v3 (Sameh, 2026-12-09): the ONLY lock is the losing streak. No daily goal, no hourly %.
+        if (!sp.getBoolean("rules_v3", false)) {
+            putDouble("hour_tp_pct", 0.0); putDouble("hour_sl_pct", 0.0); putDouble("daily_goal_pct", 0.0)
+            val d = dayState
+            if (d.reason == com.tradeguard.app.guard.DayGuard.GOAL) dayState = d.copy(lockUntil = 0L, reason = "")
+            val h = hourState
+            if (h.lockUntil > 0) hourState = h.copy(lockUntil = 0L, reason = "")
+            sp.edit().putBoolean("rules_v3", true).putBoolean("unlock_notified", true).apply()
+        }
     }
 
     /** One press per trade: glass over Buy/Sell for the trade time after each press. */

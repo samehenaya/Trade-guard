@@ -120,6 +120,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        prefs.migrateRules()
         L.load(this)
         Ui.load(this)
         Notifier.ensureChannel(this)
@@ -336,6 +337,7 @@ class MainActivity : Activity() {
         gainBar.addView(gainRest, LinearLayout.LayoutParams(0, -1, 1f))
         meter.addView(lossBar, LinearLayout.LayoutParams(0, dp(c, Tokens.SPACE_2), 1f).apply { marginEnd = dp(c, Tokens.SPACE_1 / 2) })
         meter.addView(gainBar, LinearLayout.LayoutParams(0, dp(c, Tokens.SPACE_2), 1f).apply { marginStart = dp(c, Tokens.SPACE_1 / 2) })
+        meter.visibility = View.GONE   // no goal bar: the only lock is the losing streak
         heroCard.addView(meter, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
         val ends = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -348,6 +350,7 @@ class MainActivity : Activity() {
         midLabel = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED).apply { gravity = Gravity.CENTER }
         ends.addView(midLabel, LinearLayout.LayoutParams(0, -2, 1f))
         ends.addView(gainLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        ends.visibility = View.GONE
         heroCard.addView(ends)
 
         val boxes = row().apply { setPadding(0, dp(c, Tokens.SPACE_4), 0, 0) }
@@ -453,8 +456,8 @@ class MainActivity : Activity() {
 
         homeStats.refresh()
         rulesNote.text = L.t(
-            "القاعدة الأهم: $nLoss خسارات ورا بعض بتقفل كيوتكس ${prefs.streakLockMinutes} دقيقة.\nوكمان: هدف اليوم ${trim(goal)}% بيقفل لآخر اليوم. المبلغ ما بيزيد عن ${trim(prefs.maxStakePct)}% من الرصيد، وصفقة وحدة بنفس الوقت.",
-            "Main rule: $nLoss losses in a row lock Quotex for ${prefs.streakLockMinutes} min.\nAlso: daily goal ${trim(goal)}% locks until the end of the day. Stake at most ${trim(prefs.maxStakePct)}% of the balance, one trade at a time.",
+            "القفل الوحيد: $nLoss خسارات ورا بعض بتقفل كيوتكس ${prefs.streakLockMinutes} دقيقة.\nوكمان: المبلغ ما بيزيد عن ${trim(prefs.maxStakePct)}% من الرصيد، وصفقة وحدة بنفس الوقت.",
+            "The only lock: $nLoss losses in a row lock Quotex for ${prefs.streakLockMinutes} min.\nAlso: stake at most ${trim(prefs.maxStakePct)}% of the balance, one trade at a time.",
         ) + if (locked) "\n\n" + L.t("فحص الزجاج: ", "Glass check: ") + prefs.glassDiag.ifEmpty { "-" } else ""
     }
 
@@ -482,18 +485,12 @@ class MainActivity : Activity() {
         val col = page()
 
         val rules = Ui.card(c, L.t("قواعد الحارس", "Guard rules"))
-        rules.addView(label(L.t("هدف اليوم %", "Daily goal %")))
-        rules.addView(numberStepper(prefs.dailyGoalPct, 5.0, 0.0) { prefs.dailyGoalPct = it })
         rules.addView(label(L.t("خسارات ورا بعض بتقفل", "Losses in a row that lock")))
         rules.addView(numberStepper(prefs.lossesInRow.toDouble(), 1.0, 0.0) { prefs.lossesInRow = it.toInt() })
         rules.addView(label(L.t("مدة قفل الخسارات (دقيقة)", "Losing-streak lock (minutes)")))
         rules.addView(numberStepper(prefs.streakLockMinutes.toDouble(), 15.0, 1.0) { prefs.streakLockMinutes = it.toInt() })
         rules.addView(label(L.t("أكبر مبلغ للصفقة % من الرصيد", "Max stake, % of balance")))
         rules.addView(numberStepper(prefs.maxStakePct, 0.5, 0.0) { prefs.maxStakePct = it })
-        rules.addView(label(L.t("قفل ربح الساعة % (0 = مطفي)", "Hour profit lock % (0 = off)")))
-        rules.addView(numberStepper(prefs.hourTpPct, 0.5, 0.0) { prefs.hourTpPct = it })
-        rules.addView(label(L.t("قفل خسارة الساعة % (0 = مطفي)", "Hour loss lock % (0 = off)")))
-        rules.addView(numberStepper(prefs.hourSlPct, 0.5, 0.0) { prefs.hourSlPct = it })
         rules.addView(Ui.text(c, L.t("التغيير ما بيفك قفل شغّال هلأ. كيوتكس بكروم بينعرف لحاله.", "Changing this does not lift a lock that is on now. Quotex in Chrome is found by itself."), Ui.T.CAPTION, Ui.MUTED).apply {
             setPadding(0, dp(c, Tokens.SPACE_3), 0, 0)
         })
