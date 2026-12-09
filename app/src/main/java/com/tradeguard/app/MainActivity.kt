@@ -123,7 +123,7 @@ class MainActivity : Activity() {
         Prefs(this).migrateRules()
         // Home, Trades and Statistics are the LIVE account only. Demo has its own page.
         // On open the app shows the account Quotex shows now.
-        Prefs(this).let { it.viewAccount = it.currentAccount }
+        if (savedInstanceState == null) Prefs(this).let { it.viewAccount = it.currentAccount }
         prefs = Prefs(this, Prefs(this).viewAccount)
         L.load(this)
         Ui.load(this)
@@ -191,6 +191,9 @@ class MainActivity : Activity() {
             background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_SM)
             setPadding(dp(c, Tokens.SPACE_2), dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_2), dp(c, Tokens.SPACE_1))
         }
+        statusChip = chip
+        chipShield = ImageView(c)
+        chip.addView(chipShield, LinearLayout.LayoutParams(dp(c, Tokens.ICON_SM), dp(c, Tokens.ICON_SM)).apply { marginEnd = dp(c, Tokens.SPACE_1) })
         chipDot = Ui.dot(c); chip.addView(chipDot)
         chipText = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED, weight = 500); chip.addView(chipText)
         addView(chip)
@@ -349,17 +352,34 @@ class MainActivity : Activity() {
     private lateinit var pageHolder: FrameLayout
     private lateinit var demoUnlock: TextView
 
+    /** Switch the whole app to Live or Demo: its own colours, records and rules. */
     private fun setView(acc: String) {
         if (acc == prefs.account) return
         prefs.viewAccount = acc
-        prefs = Prefs(this, acc)
-        homeStats.ledger = acc; stats.ledger = acc; trades.ledger = acc
-        // Setup shows this account's own rules: build it again.
-        pages[Screen.SETTINGS]?.let { pageHolder.removeView(it) }
-        val sp = settingsPage()
-        pages[Screen.SETTINGS] = sp
-        pageHolder.addView(sp, FrameLayout.LayoutParams(-1, -2))
-        show(screen)
+        recreate()
+    }
+
+    private lateinit var statusChip: LinearLayout
+    private lateinit var chipShield: ImageView
+    private var pulse: android.animation.ObjectAnimator? = null
+    private var chipAlive: Boolean? = null
+
+    /** "Protected": green, shield, and a slow pulsing dot while the guard runs. Grey/red when it does not. */
+    private fun styleStatusChip(alive: Boolean) {
+        if (chipAlive == alive && (!alive || pulse?.isRunning == true)) return
+        chipAlive = alive
+        val green = Tokens.DARK.up
+        val col = if (alive) green else Ui.RED
+        statusChip.background = Ui.rounded(this, if (alive) Ui.UP_SOFT else Ui.DOWN_SOFT, Tokens.RADIUS_PILL, col)
+        chipText.setTextColor(col)
+        chipText.typeface = Ui.face(this, 600)
+        chipShield.setImageDrawable(Ui.icon(this, if (alive) R.drawable.ic_shield else R.drawable.ic_warning, col, Tokens.ICON_SM))
+        pulse?.cancel(); chipDot.alpha = 1f
+        if (alive) pulse = android.animation.ObjectAnimator.ofFloat(chipDot, "alpha", 1f, 0.2f).apply {
+            duration = 900; repeatMode = android.animation.ValueAnimator.REVERSE
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            start()
+        }
     }
 
     private lateinit var accentStrip: View
@@ -367,7 +387,7 @@ class MainActivity : Activity() {
     private var accountKey = ""
 
     /** Account colour: Live = yellow (real money), Demo = blue. */
-    private fun accColor(acc: String) = if (acc == Prefs.DEMO) Ui.BLUE else Ui.PRIMARY
+    private fun accColor(acc: String) = if (acc == Prefs.DEMO) Tokens.DARK.primary else Tokens.DARK.live
 
     /**
      * Live | Demo toggle under the header: one tap switches every tab. A dot marks the account
@@ -400,9 +420,9 @@ class MainActivity : Activity() {
                 setOnClickListener { if (!on) { Ui.tick(this); setView(acc) } }
             }
             if (acc == watching) cell.addView(View(this).apply {
-                background = Ui.rounded(this@MainActivity, if (!on) col else if (acc == Prefs.DEMO) Ui.ON_COLOR else Ui.ON_PRIMARY, Tokens.RADIUS_PILL)
+                background = Ui.rounded(this@MainActivity, if (!on) col else if (acc == Prefs.DEMO) Tokens.DARK.onPrimary else Tokens.DARK.onLive, Tokens.RADIUS_PILL)
             }, LinearLayout.LayoutParams(dp(this, 8), dp(this, 8)).apply { marginEnd = dp(this@MainActivity, Tokens.SPACE_2) })
-            val fg = if (!on) Ui.MUTED else if (acc == Prefs.DEMO) Ui.ON_COLOR else Ui.ON_PRIMARY
+            val fg = if (!on) Ui.MUTED else if (acc == Prefs.DEMO) Tokens.DARK.onPrimary else Tokens.DARK.onLive
             cell.addView(Ui.text(this, label, Ui.T.BODY_SM, fg, weight = if (on) 700 else 500))
             box.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -557,8 +577,8 @@ class MainActivity : Activity() {
             lockBadge.text = L.t("مقفول", "Locked")
             Ui.style(lockBadge, "primary")
             lockBadge.startIcon(R.drawable.ic_lock, Ui.ON_PRIMARY, Tokens.ICON_SM, Tokens.SPACE_1)
-            heroCard.background = Ui.rounded(this, Ui.PANEL, Tokens.RADIUS_LG, Ui.PRIMARY)
-            Ui.setIconBadge(statusIcon, R.drawable.ic_lock, Ui.PRIMARY, Ui.PRIMARY_SOFT)
+            heroCard.background = Ui.rounded(this, Ui.PANEL, Tokens.RADIUS_LG, Ui.ORANGE)
+            Ui.setIconBadge(statusIcon, R.drawable.ic_lock, Ui.ORANGE, Ui.PRIMARY_SOFT)
             val why = when (l.reason) {
                 HourGuard.TP -> L.t("وصلت ربح الساعة", "Hour profit reached")
                 HourGuard.SL -> L.t("وصلت خسارة الساعة", "Hour loss reached")
@@ -758,6 +778,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(refresher)
+        pulse?.cancel(); chipAlive = null   // no animation in the background (battery)
         Ui.blink(logo, false)
     }
 
@@ -768,6 +789,7 @@ class MainActivity : Activity() {
         // "On" in settings is not enough: the service must also be alive (heartbeat in the last 6 s).
         val alive = on && now - prefs.heartbeat < 6_000L
         Ui.setDot(chipDot, alive)
+        styleStatusChip(alive)
         chipText.text = when {
             alive -> L.t("الحماية شغّالة", "Protected")
             on -> L.t("الخدمة واقفة", "Not running")

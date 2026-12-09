@@ -96,6 +96,11 @@
   --c-down: #F6465D;              /* [S] sell / price down */
   --c-info: #3B82F6;              /* [S] brief said #1E80FF: not found */
   --c-on-color: #FFFFFF;          /* [A] text/knob on green, red and switch */
+  /* Account themes (Sameh, 2026-12-09): LIVE = green accent everywhere, DEMO = yellow (--c-primary).
+     Live green is a different green from --c-up (#0ECB81, used only for profit numbers and Buy). */
+  --c-live: #22C55E;              /* [A] live accent: buttons, active tab, icons, strip */
+  --c-on-live: #07170D;           /* [A] text on live green */
+  --c-live-soft: rgba(34, 197, 94, 0.14); /* [A] selected segment / soft badge on live */
 }
 
 /* ---------- Dark theme (default) ---------- */

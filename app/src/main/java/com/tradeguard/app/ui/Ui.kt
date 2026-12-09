@@ -36,13 +36,15 @@ object Ui {
     val RED get() = p.down
     val BLUE get() = p.info
     val ORANGE get() = p.warn
-    val PRIMARY get() = p.primary
-    val ON_PRIMARY get() = p.onPrimary
+    // Account theme: LIVE = green accent, DEMO = yellow accent (the old primary). Numbers keep up/down.
+    var demo = false; private set
+    val PRIMARY get() = if (demo) p.primary else p.live
+    val ON_PRIMARY get() = if (demo) p.onPrimary else p.onLive
     val ON_COLOR get() = p.onColor
-    val PRIMARY_SOFT get() = p.primarySoft
+    val PRIMARY_SOFT get() = if (demo) p.primarySoft else p.liveSoft
     val UP_SOFT get() = p.upSoft
     val DOWN_SOFT get() = p.downSoft
-    val NAV_ACTIVE get() = p.navActive
+    val NAV_ACTIVE get() = if (demo) p.navActive else p.live
     val GLASS get() = p.glass
     val SCRIM get() = p.scrimStrong
 
@@ -70,6 +72,7 @@ object Ui {
     fun load(c: Context) {
         dark = com.tradeguard.app.core.Prefs(c).darkTheme
         p = if (dark) Tokens.DARK else Tokens.LIGHT
+        demo = com.tradeguard.app.core.Prefs(c).viewAccount == com.tradeguard.app.core.Prefs.DEMO
     }
 
     // ---------------- Fonts: IBM Plex Sans + IBM Plex Sans Arabic, 400 / 500 / 600 ----------------
