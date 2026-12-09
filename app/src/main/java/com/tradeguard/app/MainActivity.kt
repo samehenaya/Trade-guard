@@ -33,7 +33,6 @@ import com.tradeguard.app.ui.Tokens
 import com.tradeguard.app.ui.Ui
 import com.tradeguard.app.ui.Ui.dp
 import com.tradeguard.app.ui.Ui.startIcon
-import android.widget.PopupWindow
 import com.tradeguard.app.update.Updater
 import com.tradeguard.app.watcher.ScreenWatcherService
 import com.tradeguard.app.watcher.ScreenWatcherService.Companion.clock
@@ -106,7 +105,6 @@ class MainActivity : Activity() {
     private lateinit var debugInfo: TextView
     private lateinit var diagInfo: TextView
     private lateinit var glassInfo: TextView
-    private var shownRecent = "\u0000"
 
     private var latest: Updater.Release? = null
     private var updating = false
@@ -534,11 +532,6 @@ class MainActivity : Activity() {
         advanced.addView(Ui.outline(c, L.t("جرّب الإشعار", "Test notification")) {
             if (!Notifier.canNotify(this)) toast(L.t("لازم تسمح بالإشعارات أول", "Allow notifications first"))
             Notifier.show(this, L.t("تجربة", "Test"), L.t("إذا شفت هالرسالة، الإشعارات شغالة.", "If you see this, notifications work."))
-        })
-        advanced.addView(Ui.outline(c, L.t("مسح التطبيقات المختارة", "Clear chosen apps"), Ui.RED) {
-            prefs.watchedPackages = emptySet()
-            shownRecent = "\u0000"
-            toast(L.t("انمسحوا", "Cleared"))
         })
         advanced.addView(label(L.t("كلمات بتدل على كيوتكس:", "Words that identify Quotex:")))
         pkgInput = field(prefs.packageKeyword)
