@@ -237,9 +237,7 @@ class ScreenWatcherService : AccessibilityService() {
     private fun frontCheck() {
         try {
             val pkg = appRoot()?.packageName?.toString()
-            val now = SystemClock.elapsedRealtime()
-            val quotexish = pkg != null && !neverLock(pkg) &&
-                (pkg == quotexPkg || (pkg == quotexPagePkg && now - quotexPageAt < PAGE_FRESH_MS))
+            val quotexish = pkg != null && !neverLock(pkg) && quotexFrontNow()
             if (pkg != null && isBrowser(pkg)) lastScanAt = 0L   // tab may have changed: full read on the next poll
             if (!quotexish) { overlay.hidePress(); overlay.hidePlus(); overlay.hideBadge(); overlay.hideLock(); overlay.hideArmed() }
         } catch (e: Throwable) { }
@@ -266,6 +264,11 @@ class ScreenWatcherService : AccessibilityService() {
             quotexPagePkg = pkg
             if (!isQuotexPage) { lastSeen += " not-quotex"; return }
         }
+        // Any app (browser or not) is Quotex only while its trade panel is on screen.
+        if (box == null || timer == null) {
+            lastSeen += " no-panel"
+            if (pkg != quotexPkg) return
+        } else { panelPkg = pkg; panelSeenAt = now }
         quotexPkg = pkg
         lastQuotexAt = now
         lastSeen += " btn=${box != null} timer=${timer ?: "-"}"
@@ -423,7 +426,7 @@ class ScreenWatcherService : AccessibilityService() {
                         processScreen(prefs, pkg, root, isB, now)
                     }
                 }
-                val onQuotex = pkg == quotexPkg && now - lastQuotexAt < 4_000L
+                val onQuotex = pkg == quotexPkg && now - lastQuotexAt < 4_000L && quotexFrontNow()
                 if (onQuotex) ensureTicking()
                 when {
                     onQuotex -> {
@@ -434,7 +437,6 @@ class ScreenWatcherService : AccessibilityService() {
                         val acc = if (prefs.isDemo) L.t("ديمو", "DEMO") else L.t("حقيقي", "LIVE")
                         overlay.showBadge("● " + L.t("الحارس يراقب", "Guard watching") + " · $acc · $bal ($ago) · $st", true, badgeY())
                     }
-                    candidate -> overlay.showBadge("○ " + L.t("الحارس: مش شايف كيوتكس", "Guard: no Quotex") + " · $lastSeen", false, badgeY())
                     else -> overlay.hideBadge()
                 }
             }
@@ -790,7 +792,35 @@ class ScreenWatcherService : AccessibilityService() {
     }
 
     /** Root of the app window under our glass: never our own overlay windows. */
+    private var panelPkg: String? = null
+    private var panelSeenAt = 0L   // elapsedRealtime when the trade panel was last seen
+
+    /** The focused window (input focus, else active). Our own glass never takes focus. */
+    private fun frontWindow(): Pair<com.tradeguard.app.guard.FrontGate.Win, AccessibilityNodeInfo?>? {
+        return try {
+            val ws = windows
+            val w = ws.firstOrNull { it.isFocused } ?: ws.firstOrNull { it.isActive } ?: return null
+            val r = Rect(); w.getBoundsInScreen(r)
+            val dm = resources.displayMetrics
+            val area = r.width().toDouble() * r.height() / (dm.widthPixels.toDouble() * dm.heightPixels)
+            val root = if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) w.root else null
+            val pip = android.os.Build.VERSION.SDK_INT >= 26 && w.isInPictureInPictureMode
+            com.tradeguard.app.guard.FrontGate.Win(
+                isApp = w.type == AccessibilityWindowInfo.TYPE_APPLICATION, focused = true, pip = pip,
+                areaFraction = area, pkg = root?.packageName?.toString() ?: "",
+            ) to root
+        } catch (e: Exception) { null }
+    }
+
+    /** Quotex is the focused, full-screen app and its trade panel is fresh. */
+    private fun quotexFrontNow(): Boolean {
+        val fw = frontWindow() ?: return false
+        return com.tradeguard.app.guard.FrontGate.isQuotexFront(fw.first, panelPkg, SystemClock.elapsedRealtime() - panelSeenAt)
+    }
+
     private fun appRoot(): AccessibilityNodeInfo? {
+        // Read only the focused full-screen app (never a floating mini window, PiP, dialog of another app or the shade).
+        frontWindow()?.let { (w, root) -> return if (com.tradeguard.app.guard.FrontGate.eligible(w)) root else null }
         try {
             val dm = resources.displayMetrics
             val screenArea = dm.widthPixels.toLong() * dm.heightPixels
@@ -811,20 +841,20 @@ class ScreenWatcherService : AccessibilityService() {
     }
 
     private fun quotexInFront(prefs: Prefs): Boolean {
-        val root = appRoot()
-        if (root == null) { lastFrontPkg = "?"; lastFrontWhy = "no window"; return overlay.lockShowing }
-        val pkg = root.packageName?.toString() ?: return overlay.lockShowing
-        lastFrontPkg = pkg
+        val fw = frontWindow()
+        if (fw == null) { lastFrontPkg = "?"; lastFrontWhy = "no window"; return false }
+        val (win, root0) = fw
+        lastFrontPkg = win.pkg
+        if (!com.tradeguard.app.guard.FrontGate.eligible(win)) { lastFrontWhy = "not a full focused app"; return false }
+        val root = root0 ?: return false
+        val pkg = win.pkg
         if (neverLock(pkg)) { lastFrontWhy = "system/home"; return false }
         if (SystemClock.elapsedRealtime() < leaveUntil) { lastFrontWhy = "just left"; return false }
-        // An app (not a browser) where Quotex's trade panel was already seen: trust it.
-        if (!isBrowser(pkg) && (pkg == quotexPkg || pkg in prefs.watchedPackages)) { lastFrontWhy = "quotex app"; return true }
         run {
             val now = SystemClock.elapsedRealtime()
-            // Quotex only when its trade panel (Buy/Sell + Timer) is on screen. A word like "Quotex"
-            // alone is not enough (the home screen shows an app icon called Quotex).
-            if (pkg == quotexPagePkg && now - quotexPageAt < PAGE_FRESH_MS) { lastFrontWhy = "page seen"; return true }
-            if (now - lastActiveCheckAt < ACTIVE_CHECK_MS) return lastActiveResult && pkg == quotexPagePkg
+            // Quotex ONLY when its trade panel (Buy/Sell + Timer) was seen in this same app a moment ago.
+            if (com.tradeguard.app.guard.FrontGate.isQuotexFront(win, panelPkg, now - panelSeenAt)) { lastFrontWhy = "panel seen"; return true }
+            if (now - lastActiveCheckAt < ACTIVE_CHECK_MS) return false
             lastActiveCheckAt = now
             val scan = Scan()
             collect(root, scan, 0)
@@ -835,6 +865,7 @@ class ScreenWatcherService : AccessibilityService() {
             lastFrontWhy = "scan n=${scan.nodes} kw=${scan.mentionsKeyword(prefs.keywords)} btn=${box != null}"
             quotexPagePkg = pkg
             quotexPageAt = if (isQuotex) now else 0L
+            if (isQuotex) { panelPkg = pkg; panelSeenAt = now }
             if (isQuotex && box != null) buttons = Rect(box.left, box.top, box.right, box.bottom)
             return isQuotex
         }
@@ -906,7 +937,7 @@ class ScreenWatcherService : AccessibilityService() {
         private const val POLL_MS = 300L
         private const val TICK_MS = 250L
         private const val PAGE_FRESH_MS = 4000L
-        private const val ACTIVE_CHECK_MS = 2000L
+        private const val ACTIVE_CHECK_MS = 1000L
         private const val KICK_AFTER_MS = 3000L
         private const val DEMO_SWITCH_MS = 30_000L
         private const val ARMED_GLASS = false

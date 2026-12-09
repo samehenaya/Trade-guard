@@ -282,3 +282,28 @@ class DayGuardTest {
         org.junit.Assert.assertTrue(com.tradeguard.app.guard.TradeScreen.isOtc("EUR/USD (OTC)"))
     }
 }
+
+class FrontGateTest {
+    private val g = com.tradeguard.app.guard.FrontGate
+    private fun win(pkg: String, area: Double = 1.0, app: Boolean = true, focused: Boolean = true, pip: Boolean = false) =
+        com.tradeguard.app.guard.FrontGate.Win(app, focused, pip, area, pkg)
+
+    @org.junit.Test fun quotexFullScreenWithFreshPanel() {
+        org.junit.Assert.assertTrue(g.isQuotexFront(win("com.android.chrome"), "com.android.chrome", 1_000))
+    }
+
+    @org.junit.Test fun tiktokInFrontWithQuotexMiniWindow() {
+        // TikTok is focused and full screen; Quotex/Chrome only in a small floating window.
+        org.junit.Assert.assertFalse(g.isQuotexFront(win("com.zhiliaoapp.musically"), "com.android.chrome", 500))
+        // The small floating window itself never counts, even if it is Quotex.
+        org.junit.Assert.assertFalse(g.isQuotexFront(win("com.android.chrome", area = 0.12), "com.android.chrome", 500))
+        org.junit.Assert.assertFalse(g.isQuotexFront(win("com.android.chrome", pip = true), "com.android.chrome", 500))
+    }
+
+    @org.junit.Test fun stalePanelOrShadeIsNotQuotex() {
+        org.junit.Assert.assertFalse(g.isQuotexFront(win("com.android.chrome"), "com.android.chrome", 60_000))
+        org.junit.Assert.assertFalse(g.isQuotexFront(win("com.android.chrome"), null, 0))
+        org.junit.Assert.assertFalse(g.isQuotexFront(win("", app = false), "com.android.chrome", 0))
+        org.junit.Assert.assertFalse(g.isQuotexFront(null, "com.android.chrome", 0))
+    }
+}
