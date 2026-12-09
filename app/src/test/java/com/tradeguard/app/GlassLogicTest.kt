@@ -300,6 +300,14 @@ class FrontGateTest {
         org.junit.Assert.assertFalse(g.isQuotexFront(win("com.android.chrome", pip = true), "com.android.chrome", 500))
     }
 
+    @org.junit.Test fun onlyBrowsersOrQuotexAppsCanBeQuotex() {
+        val kw = listOf("quotex", "qxbroker", "market-qx")
+        org.junit.Assert.assertFalse(g.quotexCapable("com.zhiliaoapp.musically", false, kw))   // TikTok comments
+        org.junit.Assert.assertFalse(g.quotexCapable("com.facebook.orca", false, kw))          // Messenger
+        org.junit.Assert.assertTrue(g.quotexCapable("com.android.chrome", true, kw))
+        org.junit.Assert.assertTrue(g.quotexCapable("io.quotex.app", false, kw))
+    }
+
     @org.junit.Test fun stalePanelOrShadeIsNotQuotex() {
         org.junit.Assert.assertFalse(g.isQuotexFront(win("com.android.chrome"), "com.android.chrome", 60_000))
         org.junit.Assert.assertFalse(g.isQuotexFront(win("com.android.chrome"), null, 0))

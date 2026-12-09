@@ -203,28 +203,14 @@ class ScreenWatcherService : AccessibilityService() {
         }
 
         val isBrowser = isBrowser(pkg)
-        var watched = pkg in prefs.watchedPackages || keywords.any { pkg.lowercase().contains(it) }
+        // Quotex can only be a browser / installed web app, or an app whose package names Quotex.
+        // Any other app (TikTok, Messenger...) is never read and never locked.
+        val watched = com.tradeguard.app.guard.FrontGate.quotexCapable(pkg, isBrowser, keywords)
 
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             val pageOk = !isBrowser || (pkg == quotexPagePkg && SystemClock.elapsedRealtime() - quotexPageAt < PAGE_FRESH_MS)
-            if ((watched || pkg == quotexPkg) && pageOk) onClick(prefs, event)
+            if (watched && pkg == quotexPkg && pageOk) onClick(prefs, event)
             return
-        }
-
-        val now = SystemClock.elapsedRealtime()
-        if (!watched && !isBrowser) {
-            // Probe a newly opened app (again every 15 s while it changes): is it Quotex?
-            if (now - (probed[pkg] ?: -100_000L) < 15_000L) return
-            probed[pkg] = now
-            val root = appRoot() ?: return
-            if (root.packageName?.toString() != pkg) return
-            // Quotex = its name on screen, or its trade panel (Buy/Sell + Timer), e.g. the Quotex app.
-            val ps = Scan(); collect(root, ps, 0)
-            val h = resources.displayMetrics.heightPixels
-            val pb = TradeScreen.findButtons(ps.texts, h, TradeScreen.words(prefs.buttonWords))
-            if (pb == null || TradeScreen.findTimerSeconds(ps.texts, h, pb) == null) return
-            prefs.watchedPackages = prefs.watchedPackages + pkg
-            watched = true
         }
 
         // Screen reading happens only in poll() (throttled). Reading the whole Quotex page on every
@@ -245,6 +231,7 @@ class ScreenWatcherService : AccessibilityService() {
 
     /** Reads one Quotex screen: page check, buttons, pair, stake, timer, balance. From events and from the 0.5 s poll. */
     private fun processScreen(prefs: Prefs, pkg: String, root: AccessibilityNodeInfo, isBrowser: Boolean, now: Long) {
+        if (!com.tradeguard.app.guard.FrontGate.quotexCapable(pkg, isBrowser, prefs.keywords)) return
         val keywords = prefs.keywords
         val scan = Scan()
         collect(root, scan, 0)
@@ -370,7 +357,7 @@ class ScreenWatcherService : AccessibilityService() {
         // Sanity gate: a tiny value or a big jump (> jumpResetFraction) is only believed if it stays
         // for 20 s (real account switch). One bad reading (e.g. $0.06) can no longer reset the hour.
         val v = value
-        if (v < 1.0) return
+        if (v <= 0.0) return
         val last = prefs.lastBalance
         if (!last.isNaN() && last > 0 && kotlin.math.abs(v - last) / last > prefs.jumpResetFraction) {
             if (jumpValue != v) { jumpValue = v; jumpSince = now; return }
@@ -406,17 +393,7 @@ class ScreenWatcherService : AccessibilityService() {
                 overlay.hideBadge()
             } else {
                 val isB = isBrowser(pkg)
-                var candidate = isB || pkg == quotexPkg || pkg in prefs.watchedPackages
-                if (!candidate && now - (probed[pkg] ?: -100_000L) >= 10_000L) {
-                    probed[pkg] = now
-                    val ps = Scan(); collect(root, ps, 0)
-                    val h = resources.displayMetrics.heightPixels
-                    val pb = TradeScreen.findButtons(ps.texts, h, TradeScreen.words(prefs.buttonWords))
-                    if (pb != null && TradeScreen.findTimerSeconds(ps.texts, h, pb) != null) {
-                        prefs.watchedPackages = prefs.watchedPackages + pkg
-                        candidate = true
-                    }
-                }
+                val candidate = com.tradeguard.app.guard.FrontGate.quotexCapable(pkg, isB, prefs.keywords)
                 val every = if (now < pressUntil + STAKE_GRACE_MS || prefs.openStakes.isNotBlank()) SCAN_BUSY_MS else SCAN_IDLE_MS
                 if (candidate) {
                     val fresh = pkg == quotexPkg && now - lastQuotexAt < 4_000L
@@ -638,8 +615,11 @@ class ScreenWatcherService : AccessibilityService() {
             }
         }
         val stakeRule = stakeRuleActive(prefs)
+        // LIVE and the balance is not read (or old): cover Buy/Sell until it is. Safe side.
+        val balUnknown = !prefs.isDemo && SystemClock.elapsedRealtime() - lastQuotexAt < 4_000L &&
+            (prefs.lastBalance.isNaN() || now - prefs.lastSeenAt > 15_000L)
         val onQuotexNow = ARMED_GLASS && SystemClock.elapsedRealtime() - lastQuotexAt < 2_500L && buttons != null
-        if (!locked && !pressActive && !stakeRule && !onQuotexNow) {
+        if (!locked && !pressActive && !stakeRule && !onQuotexNow && !balUnknown) {
             overlay.hideAll()
             lockFrontSince = 0L
             writeGlassDiag(prefs, false, null)
@@ -694,6 +674,8 @@ class ScreenWatcherService : AccessibilityService() {
         } else if (!locked && front && pressActive) {
             val sec = (pressLeft + 999) / 1000
             overlay.showPress(pressArea(), if (waitResult) L.t("استنى النتيجة", "Waiting for the result") else L.t("استنى $sec ث", "Wait $sec s"))
+        } else if (!locked && front && balUnknown) {
+            overlay.showPress(pressArea(), L.t("الحارس عم يقرأ الرصيد…", "Guard is reading the balance…"))
         } else if (!locked && front && over) {
             overlay.showPress(pressArea(), L.t("المبلغ أكبر من الحد ${money(maxStakeNow(prefs))}", "Stake above limit ${money(maxStakeNow(prefs))}"))
         } else overlay.hidePress()
@@ -849,6 +831,7 @@ class ScreenWatcherService : AccessibilityService() {
         val root = root0 ?: return false
         val pkg = win.pkg
         if (neverLock(pkg)) { lastFrontWhy = "system/home"; return false }
+        if (!com.tradeguard.app.guard.FrontGate.quotexCapable(pkg, isBrowser(pkg), prefs.keywords)) { lastFrontWhy = "not a browser/Quotex app"; return false }
         if (SystemClock.elapsedRealtime() < leaveUntil) { lastFrontWhy = "just left"; return false }
         run {
             val now = SystemClock.elapsedRealtime()

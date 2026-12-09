@@ -20,6 +20,13 @@ object FrontGate {
         val pkg: String,
     )
 
+    /**
+     * Only a browser / installed web app, or an app whose package names Quotex, can ever be Quotex.
+     * Other apps (TikTok comments, Messenger...) are never read or locked, whatever they show.
+     */
+    fun quotexCapable(pkg: String, isBrowser: Boolean, keywords: List<String>): Boolean =
+        isBrowser || keywords.any { it.isNotBlank() && pkg.lowercase().contains(it) }
+
     /** The window itself may be Quotex (before looking at the panel). */
     fun eligible(w: Win?): Boolean =
         w != null && w.isApp && w.focused && !w.pip && w.areaFraction >= MIN_AREA && w.pkg.isNotEmpty()

@@ -18,6 +18,11 @@ class Prefs(context: Context, private val ledger: String? = null) {
         get() = sp.getString("account", LIVE) ?: LIVE
         set(v) = sp.edit().putString("account", v).apply()
 
+    /** Which account the app screens show (header dropdown). */
+    var viewAccount: String
+        get() = sp.getString("view_account", LIVE) ?: LIVE
+        set(v) = sp.edit().putString("view_account", v).apply()
+
     /** The account these records belong to. */
     val account: String get() = ledger ?: currentAccount
     val isDemo: Boolean get() = account == DEMO
@@ -134,18 +139,18 @@ class Prefs(context: Context, private val ledger: String? = null) {
 
     /** Losing trades in a row that lock Quotex. 0 = off. */
     var lossesInRow: Int
-        get() = sp.getInt("losses_in_row", 2)
-        set(v) = sp.edit().putInt("losses_in_row", v.coerceIn(0, 20)).apply()
+        get() = sp.getInt(lk("losses_in_row"), 2)
+        set(v) = sp.edit().putInt(lk("losses_in_row"), v.coerceIn(0, 20)).apply()
 
     /** How long the losing-streak lock lasts, in minutes. */
     var streakLockMinutes: Int
-        get() = sp.getInt("streak_lock_min", 60)
-        set(v) = sp.edit().putInt("streak_lock_min", v.coerceIn(1, 24 * 60)).apply()
+        get() = sp.getInt(lk("streak_lock_min"), 60)
+        set(v) = sp.edit().putInt(lk("streak_lock_min"), v.coerceIn(1, 24 * 60)).apply()
 
     /** Biggest stake, in percent of the balance. 0 = off. */
     var maxStakePct: Double
-        get() = getDouble("max_stake_pct", 2.0)
-        set(v) = putDouble("max_stake_pct", v.coerceIn(0.0, 100.0))
+        get() = getDouble(lk("max_stake_pct"), 2.0)
+        set(v) = putDouble(lk("max_stake_pct"), v.coerceIn(0.0, 100.0))
 
     var dayState: com.tradeguard.app.guard.DayGuard.State
         get() = com.tradeguard.app.guard.DayGuard.State(
@@ -204,6 +209,15 @@ class Prefs(context: Context, private val ledger: String? = null) {
                 e.remove(k)
             }
             e.putBoolean("rules_v5", true).apply()
+        }
+        // v6: each account has its own rules (start: demo = live = the rules set now).
+        // Quotex is only a browser / web app now: forget apps that were once taken for Quotex.
+        if (!sp.getBoolean("rules_v6", false)) {
+            val e = sp.edit()
+            for (k in listOf("losses_in_row", "streak_lock_min", "max_stake_pct")) {
+                when (val v = sp.all[k]) { is Int -> e.putInt("demo_$k", v); is Long -> e.putLong("demo_$k", v) }
+            }
+            e.remove(KEY_WATCHED).putBoolean("rules_v6", true).apply()
         }
         // v4: max stake 2% of the balance.
         if (!sp.getBoolean("rules_v4", false)) {

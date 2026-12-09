@@ -51,7 +51,6 @@ class MainActivity : Activity() {
         HOME("الرئيسية", "Home", R.drawable.ic_home),
         TRADES("الصفقات", "Trades", R.drawable.ic_list),
         STATS("الإحصائيات", "Statistics", R.drawable.ic_stats),
-        DEMO("الديمو", "Demo", R.drawable.ic_wallet),
         SETTINGS("الضبط", "Setup", R.drawable.ic_tune);
         val title get() = L.t(ar, en)
     }
@@ -121,7 +120,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Prefs(this).migrateRules()
         // Home, Trades and Statistics are the LIVE account only. Demo has its own page.
-        prefs = Prefs(this, Prefs.LIVE)
+        prefs = Prefs(this, Prefs(this).viewAccount)
         L.load(this)
         Ui.load(this)
         Notifier.ensureChannel(this)
@@ -142,7 +141,7 @@ class MainActivity : Activity() {
         content.addView(topBar())
         content.addView(Ui.divider(c))
         scroll = ScrollView(c).apply { isFillViewport = true }
-        val pageHolder = FrameLayout(c)
+        pageHolder = FrameLayout(c)
         scroll.addView(pageHolder)
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         content.addView(Ui.divider(c))
@@ -150,12 +149,11 @@ class MainActivity : Activity() {
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
 
         pages[Screen.HOME] = homePage()
-        stats = StatsScreen(c)
+        stats = StatsScreen(c, prefs.account)
         pages[Screen.STATS] = page().apply { addView(stats.view) }
-        trades = TradesScreen(c)
+        trades = TradesScreen(c, prefs.account)
         pages[Screen.TRADES] = page().apply { addView(trades.view) }
         pages[Screen.SETTINGS] = settingsPage()
-        pages[Screen.DEMO] = demoPage()
         for (p in pages.values) pageHolder.addView(p, FrameLayout.LayoutParams(-1, -2))
 
         setContentView(root)
@@ -175,6 +173,13 @@ class MainActivity : Activity() {
         addView(robot, LinearLayout.LayoutParams(dp(c, Tokens.LOGO_BOX), dp(c, Tokens.LOGO_BOX)).apply { marginStart = dp(c, Tokens.SPACE_2); marginEnd = dp(c, Tokens.SPACE_3) })
         barTitle = Ui.text(c, "", Ui.T.TITLE_SM, bold = true)
         addView(barTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        accountChip = Ui.text(c, "", Ui.T.CAPTION, Ui.GREEN, bold = true).apply {
+            background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_SM)
+            setPadding(dp(c, Tokens.SPACE_2), dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_2), dp(c, Tokens.SPACE_1))
+            isClickable = true
+            setOnClickListener { showAccountMenu(this) }
+        }
+        addView(accountChip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(c, Tokens.SPACE_2) })
         val chip = row().apply {
             gravity = Gravity.CENTER_VERTICAL
             background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_SM)
@@ -333,53 +338,38 @@ class MainActivity : Activity() {
         setPadding(p, 0, p, dp(this@MainActivity, Tokens.SPACE_8))
     }
 
-    // ================= Demo =================
+    // ================= Live / Demo =================
 
-    private lateinit var demoTitle: TextView
-    private lateinit var demoText: TextView
+    private lateinit var pageHolder: FrameLayout
+    private lateinit var accountChip: TextView
     private lateinit var demoUnlock: TextView
-    private lateinit var demoStats: HomeStats
-    private lateinit var demoMore: StatsScreen
 
-    /** Demo account: same rules, its own records, and an Unlock button (live has none). */
-    private fun demoPage(): LinearLayout {
-        val c = this
-        val col = page()
-        val card = Ui.card(c)
-        demoTitle = Ui.text(c, "", Ui.T.TITLE_SM, bold = true).startIcon(R.drawable.ic_wallet, Ui.MUTED, Tokens.ICON_MD)
-        card.addView(demoTitle)
-        demoText = Ui.para(c, "").apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) }
-        card.addView(demoText)
-        demoUnlock = Ui.action(c, L.t("فك قفل الديمو", "Unlock demo"), Ui.PRIMARY) {
-            Prefs(c, Prefs.DEMO).unlockDemo(); toast(L.t("انفتح قفل الديمو", "Demo unlocked")); refreshDemo()
-        }
-        card.addView(demoUnlock, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_4) })
-        card.addView(Ui.text(c, L.t("الحساب الحقيقي ما إله فك قفل.", "The live account has no unlock."), Ui.T.CAPTION, Ui.TEXT3).apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) })
-        col.addView(card)
-        demoStats = HomeStats(c, Prefs.DEMO)
-        col.addView(demoStats.view)
-        demoMore = StatsScreen(c, Prefs.DEMO)
-        col.addView(demoMore.view)
-        return col
+    /** Header dropdown: the whole app (Home, Trades, Statistics, Setup) shows Live or Demo. */
+    private fun showAccountMenu(anchor: View) {
+        val m = android.widget.PopupMenu(this, anchor)
+        m.menu.add(0, 1, 0, L.t("حقيقي (Live)", "Live"))
+        m.menu.add(0, 2, 1, L.t("ديمو (Demo)", "Demo"))
+        m.setOnMenuItemClickListener { setView(if (it.itemId == 2) Prefs.DEMO else Prefs.LIVE); true }
+        m.show()
     }
 
-    private fun refreshDemo() {
-        val d = Prefs(this, Prefs.DEMO)
-        val now = System.currentTimeMillis()
-        val lock = d.activeLock(now)
-        val onDemo = Prefs(this).currentAccount == Prefs.DEMO
-        demoTitle.text = if (lock != null) L.t("الديمو مقفول", "Demo is locked") else L.t("حساب الديمو", "Demo account")
-        demoTitle.setTextColor(if (lock != null) Ui.RED else Ui.TEXT)
-        val bal = if (d.lastBalance.isNaN()) "—" else String.format(Locale.US, "%.2f$", d.lastBalance)
-        demoText.text = buildString {
-            append(L.t("كيوتكس هلأ على: ", "Quotex now on: ")).append(if (onDemo) L.t("ديمو", "Demo") else L.t("حقيقي", "Live")).append('\n')
-            append(L.t("رصيد الديمو: ", "Demo balance: ")).append(bal).append('\n')
-            append(L.t("خسارات ورا بعض: ", "Losses in a row: ")).append(d.dayState.lossStreak).append(" / ").append(prefs.lossesInRow)
-            if (lock != null) append('\n').append(L.t("مقفول لحد ", "Locked until ")).append(L.clock(lock.until))
-        }
-        demoUnlock.visibility = if (lock != null || d.dayState.lossStreak > 0) View.VISIBLE else View.GONE
-        demoStats.refresh()
-        demoMore.refresh()
+    private fun setView(acc: String) {
+        if (acc == prefs.account) return
+        prefs.viewAccount = acc
+        prefs = Prefs(this, acc)
+        homeStats.ledger = acc; stats.ledger = acc; trades.ledger = acc
+        // Setup shows this account's own rules: build it again.
+        pages[Screen.SETTINGS]?.let { pageHolder.removeView(it) }
+        val sp = settingsPage()
+        pages[Screen.SETTINGS] = sp
+        pageHolder.addView(sp, FrameLayout.LayoutParams(-1, -2))
+        show(screen)
+    }
+
+    private fun refreshAccountChip() {
+        val demo = prefs.isDemo
+        accountChip.text = (if (demo) L.t("ديمو", "DEMO") else L.t("حقيقي", "LIVE")) + "  ▾"
+        accountChip.setTextColor(if (demo) Ui.ORANGE else Ui.GREEN)
     }
 
     // ================= Home =================
@@ -445,9 +435,15 @@ class MainActivity : Activity() {
         streakDots = row().apply { gravity = Gravity.CENTER_VERTICAL }
         streakRow.addView(streakDots)
         heroCard.addView(streakRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_4) })
+        // Demo only: lift the lock / clear the streak (Live never has this).
+        demoUnlock = Ui.action(c, L.t("فك القفل (ديمو)", "Unlock (demo)"), Ui.PRIMARY) {
+            if (prefs.isDemo) { prefs.unlockDemo(); toast(L.t("انفتح قفل الديمو", "Demo unlocked")); refresh() }
+        }
+        demoUnlock.visibility = View.GONE
+        heroCard.addView(demoUnlock, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_3) })
         col.addView(heroCard)
 
-        homeStats = HomeStats(c)
+        homeStats = HomeStats(c, prefs.account)
         col.addView(homeStats.view)
 
         // The rules in one line; tap to change them in Setup.
@@ -473,6 +469,7 @@ class MainActivity : Activity() {
 
     private fun refreshHome(on: Boolean, now: Long, zone: ZoneId) {
         val lock = prefs.activeLock(now)
+        demoUnlock.visibility = if (prefs.isDemo && (lock != null || prefs.dayState.lossStreak > 0)) View.VISIBLE else View.GONE
         val locked = lock != null
 
         val n = Notifier.canNotify(this)
@@ -713,12 +710,12 @@ class MainActivity : Activity() {
             on -> L.t("الخدمة واقفة", "Not running")
             else -> L.t("مطفي", "Off")
         }
+        refreshAccountChip()
         when (screen) {
             Screen.HOME -> refreshHome(on, now, zone)
             Screen.STATS -> stats.refresh()
             Screen.TRADES -> trades.refresh()
             Screen.SETTINGS -> refreshSettings(on)
-            Screen.DEMO -> refreshDemo()
         }
     }
 

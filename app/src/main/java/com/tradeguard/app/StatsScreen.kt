@@ -16,7 +16,11 @@ import java.time.ZoneId
 import java.util.Locale
 
 /** Statistics screen: win rate per pair and previous days (today is on Home). Read-only. */
-class StatsScreen(private val c: Context, private val ledger: String = Prefs.LIVE) {
+class StatsScreen(private val c: Context, ledger0: String = Prefs.LIVE) {
+
+    /** Which account to show; changing it redraws. */
+    var ledger: String = ledger0
+        set(v) { if (field != v) { field = v; shown = "\u0000" } }
 
     val view = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
     private val col get() = view

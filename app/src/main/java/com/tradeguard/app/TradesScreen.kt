@@ -19,7 +19,11 @@ import java.util.Locale
 import kotlin.math.abs
 
 /** Trades screen: today's summary and a card for every recorded trade (newest first). */
-class TradesScreen(private val c: Context, private val ledger: String = Prefs.LIVE) {
+class TradesScreen(private val c: Context, ledger0: String = Prefs.LIVE) {
+
+    /** Which account to show; changing it redraws. */
+    var ledger: String = ledger0
+        set(v) { if (field != v) { field = v; shown = "\u0000" } }
 
     val view = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
     private var shown = "\u0000"
