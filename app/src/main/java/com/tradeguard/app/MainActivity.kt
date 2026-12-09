@@ -182,6 +182,16 @@ class MainActivity : Activity() {
         for (p in pages.values) pageHolder.addView(p, FrameLayout.LayoutParams(-1, -2))
 
         setContentView(root)
+        if (slideIn != 0) {
+            // Second half of the Live/Demo slide.
+            val w = resources.displayMetrics.widthPixels * 0.35f
+            scroll.translationX = slideIn * w; scroll.alpha = 0f
+            scroll.animate().translationX(0f).alpha(1f).setDuration(260)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+            accentStrip.scaleX = 0f
+            accentStrip.animate().scaleX(1f).setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            slideIn = 0
+        }
         show(reopen?.let { n -> Screen.values().firstOrNull { it.name == n } } ?: Screen.HOME)
         reopen = null
     }
@@ -323,6 +333,9 @@ class MainActivity : Activity() {
                 isClickable = true
                 contentDescription = s.title
                 setOnClickListener {
+                    // Small bounce on the tapped tab.
+                    scaleX = 0.88f; scaleY = 0.88f
+                    animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(android.view.animation.OvershootInterpolator(3f)).start()
                     if (s == Screen.MENU) { Ui.tick(this); showQuickMenu(this) }
                     else { if (screen != s) Ui.tick(this); show(s) }
                 }
@@ -333,8 +346,21 @@ class MainActivity : Activity() {
     }
 
     private fun show(s: Screen) {
+        val changed = s != screen || !shownOnce
+        shownOnce = true
         screen = s
         for ((k, v) in pages) v.visibility = if (k == s) View.VISIBLE else View.GONE
+        // Cards rise in one after another.
+        if (changed) (pages[s] as? android.view.ViewGroup)?.let { pg ->
+            val rise = dp(this, 14).toFloat()
+            for (i in 0 until pg.childCount) {
+                val ch = pg.getChildAt(i)
+                ch.animate().cancel()
+                ch.alpha = 0f; ch.translationY = rise
+                ch.animate().alpha(1f).translationY(0f).setStartDelay(minOf(i, 8) * 40L).setDuration(240)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
+            }
+        }
         barTitle.text = if (s == Screen.HOME) L.t("حارس التداول", "Trade Guard") else s.title
         for ((k, v) in tabs) {
             val on = k == s
@@ -365,6 +391,7 @@ class MainActivity : Activity() {
 
     // Swipe left / right anywhere switches Live <-> Demo. Not when the finger starts on a chart
     // (charts use horizontal drags to read values) and only for a clear, quick horizontal swipe.
+    private var shownOnce = false
     private var swX = 0f; private var swY = 0f; private var swT = 0L; private var swBlocked = false
 
     override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
@@ -407,7 +434,15 @@ class MainActivity : Activity() {
     private fun setView(acc: String) {
         if (acc == prefs.account) return
         prefs.viewAccount = acc
-        reopen = screen.name; recreate()
+        // Slide: the new account comes in from the side its tab is on (Live first, Demo second).
+        val rtl = L.dir == View.LAYOUT_DIRECTION_RTL
+        val dir = (if (acc == Prefs.DEMO) 1 else -1) * (if (rtl) -1 else 1)
+        slideIn = dir
+        val w = resources.displayMetrics.widthPixels * 0.35f
+        scroll.animate().translationX(-dir * w).alpha(0f).setDuration(160)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction { reopen = screen.name; recreate() }.start()
+        accentStrip.animate().alpha(0.3f).setDuration(160).start()
     }
 
     private lateinit var statusChip: LinearLayout
@@ -702,7 +737,14 @@ class MainActivity : Activity() {
             // The main rule is the big number: losses in a row.
             val st = if (today) ds.lossStreak else 0
             hourTitle.text = L.t("خسارات ورا بعض (القاعدة الأساسية)", "Losses in a row (the main rule)")
-            changeText.text = if (prefs.lossesInRow > 0) "$st / ${prefs.lossesInRow}" else L.t("مطفي", "Off")
+            val newText = if (prefs.lossesInRow > 0) "$st / ${prefs.lossesInRow}" else L.t("مطفي", "Off")
+            if (changeText.text.toString() != newText && changeText.text.toString() != "—") {
+                // The main number pops when it changes.
+                changeText.scaleX = 1.18f; changeText.scaleY = 1.18f
+                changeText.pivotX = 0f
+                changeText.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
+            }
+            changeText.text = newText
             changeText.setTextColor(if (st > 0) Ui.RED else Ui.TEXT)
         }
         val nDots = if (locked) 0 else prefs.lossesInRow.coerceAtMost(10)
@@ -1150,5 +1192,7 @@ class MainActivity : Activity() {
     companion object {
         /** Tab to show again after the screen is rebuilt for new colours / account. */
         private var reopen: String? = null
+        /** Live/Demo slide in progress: side the new account comes in from (1 right, -1 left). */
+        private var slideIn = 0
     }
 }

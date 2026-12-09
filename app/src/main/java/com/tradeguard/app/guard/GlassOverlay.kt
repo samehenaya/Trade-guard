@@ -76,7 +76,7 @@ class GlassOverlay(private val service: AccessibilityService) {
                 text = label
             }
             val p = params(area.width(), area.height()).apply { x = area.left; y = area.top }
-            if (add(t, p)) pressView = t else return
+            if (add(t, p)) { pressView = t; t.alpha = 0f; t.animate().alpha(1f).setDuration(120).start() } else return
         } else {
             v.text = label
             val p = v.layoutParams as WindowManager.LayoutParams
@@ -134,6 +134,10 @@ class GlassOverlay(private val service: AccessibilityService) {
                 val m = dp(c, Tokens.SPACE_6); leftMargin = m; rightMargin = m
             })
             if (add(root, params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))) {
+                // Fade in, card rises a little.
+                root.alpha = 0f; root.animate().alpha(1f).setDuration(200).start()
+                card.translationY = dp(c, 24).toFloat()
+                card.animate().translationY(0f).setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
                 lockView = root; lockTitle = t; lockBody = b
             } else return
         }
