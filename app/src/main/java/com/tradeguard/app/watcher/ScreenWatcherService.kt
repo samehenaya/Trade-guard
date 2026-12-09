@@ -365,7 +365,26 @@ class ScreenWatcherService : AccessibilityService() {
             .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path2, 0, 350))
             .build()
         zoomKey = key
-        try { dispatchGesture(g, null, null) } catch (e: Exception) { }
+        // Step 2 (his hand move): after the pinch, drag the right price strip from near its top to
+        // the middle of the chart. That squeezes the chart about 50% vertically. Pure vertical stroke,
+        // far from Buy/Sell; skipped if a lock or a press came up meanwhile.
+        val axisX = w - 36 * dm.density
+        val step2 = Runnable {
+            if (overlay.lockShowing || prefs.activeLock() != null || System.currentTimeMillis() - lastPressAt < 5_000L) return@Runnable
+            if (!quotexFrontNow()) return@Runnable
+            val from = top + (bottom - top) * 0.12f
+            val path = android.graphics.Path().apply { moveTo(axisX, from); lineTo(axisX, from + (cy - from) * 0.9f) }
+            val g2 = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 450))
+                .build()
+            try { dispatchGesture(g2, null, null) } catch (e: Exception) { }
+        }
+        val cb = object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(d: android.accessibilityservice.GestureDescription?) {
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(step2, 600)
+            }
+        }
+        try { dispatchGesture(g, cb, null) } catch (e: Exception) { }
     }
 
     /** Fast read: refresh only the balance and stake nodes. false = they are gone, do a full read. */

@@ -865,7 +865,7 @@ class MainActivity : Activity() {
         rules.addView(Ui.segment(c, listOf(L.t("شغّال", "On"), L.t("مطفي", "Off")), if (prefs.autoZoomOut) 0 else 1) { i ->
             prefs.autoZoomOut = i == 0; reopen = screen.name; recreate()
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
-        rules.addView(hint(L.t("أول ما تفتح شارت، الحارس بيصغّره مرة وحدة متل ما بتعمل بإصبعين. ما بيكبس ولا زر.", "When a chart opens, the guard zooms it out once, like your two-finger pinch. It never presses a button.")))
+        rules.addView(hint(L.t("أول ما تفتح شارت، الحارس بيصغّره بإصبعين، وبعدين بيسحب شريط السعر من فوق للنص ليصغّره بالطول. ما بيكبس ولا زر.", "When a chart opens, the guard pinches it out, then drags the price strip from the top to the middle to squeeze it vertically. It never presses a button.")))
         rules.addView(hint(L.t("إذا المبلغ أكبر، بتتغطى أزرار الشراء والبيع", "If the stake is bigger, Buy and Sell get covered")))
         rules.addView(Ui.para(c, L.t("التغيير ما بيفك قفل شغّال هلأ. كيوتكس بكروم بينعرف لحاله.", "Changing this does not lift a lock that is on now. Quotex in Chrome is found by itself.")).apply {
             setPadding(0, dp(c, Tokens.SPACE_4), 0, 0)
