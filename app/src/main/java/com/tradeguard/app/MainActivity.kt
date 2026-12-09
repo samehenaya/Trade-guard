@@ -634,8 +634,17 @@ class MainActivity : Activity() {
         val last = prefs.lastBalance
         val made = if (today && !last.isNaN()) DayGuard.pct(ds, prefs.effectiveBalance) else 0.0
         balanceValue.text = if (last.isNaN()) "—" else money(last)
-        baseValue.text = if (today && !last.isNaN()) String.format(Locale.US, "%+.1f%%", made) else "—"
-        baseValue.setTextColor(if (!today || last.isNaN() || made == 0.0) Ui.TEXT else if (made > 0) Ui.GREEN else Ui.RED)
+        // Today = closed trades of today (same number as the chart). Deposits/withdrawals never count.
+        val dayNow = java.time.LocalDate.now(zone)
+        val todayNet = com.tradeguard.app.guard.TradeLog.parse(prefs.tradeLog)
+            .filter { (it.status == "win" || it.status == "loss" || it.status == "even") &&
+                java.time.Instant.ofEpochMilli(it.openMs).atZone(zone).toLocalDate() == dayNow }
+            .sumOf { it.profit }
+        val startBal = prefs.effectiveBalance - todayNet
+        val todayPct = if (startBal > 0.0) todayNet / startBal * 100 else 0.0
+        baseValue.text = if (kotlin.math.abs(todayNet) < 0.005) "0.00$" else
+            String.format(Locale.US, "%s%.2f$ (%+.1f%%)", if (todayNet > 0) "+" else "-", kotlin.math.abs(todayNet), todayPct)
+        baseValue.setTextColor(if (todayNet > 0.004) Ui.GREEN else if (todayNet < -0.004) Ui.RED else Ui.TEXT)
         // Old balance: say so plainly, the numbers here are not current.
         val staleSec = (now - prefs.lastSeenAt) / 1000
         val stale = !last.isNaN() && prefs.lastSeenAt > 0 && staleSec > 60

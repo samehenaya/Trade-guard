@@ -71,8 +71,34 @@ class PerfChart(c: Context) : View(c) {
 
     private fun xAt(i: Int): Float {
         if (bars) { val slot = (right - left) / pts.size; return left + slot * (i + 0.5f) }
-        val t0 = pts.first().x; val t1 = maxOf(pts.last().x, t0 + 1)
-        return left + (right - left) * (pts[i].x - t0) / (t1 - t0).toFloat()
+        // Line: evenly spaced trade by trade (no long empty stretch before the first trade).
+        if (pts.size < 2) return (left + right) / 2
+        return left + (right - left) * i / (pts.size - 1).toFloat()
+    }
+
+    /** Smooth line through the points that never overshoots them (monotone cubic, Fritsch-Carlson). */
+    private fun smoothPath(xs: FloatArray, ys: FloatArray): Path {
+        val n = xs.size
+        val path = Path()
+        if (n == 0) return path
+        path.moveTo(xs[0], ys[0])
+        if (n == 1) return path
+        val dx = FloatArray(n - 1) { xs[it + 1] - xs[it] }
+        val sl = FloatArray(n - 1) { if (dx[it] == 0f) 0f else (ys[it + 1] - ys[it]) / dx[it] }
+        val m = FloatArray(n)
+        m[0] = sl[0]; m[n - 1] = sl[n - 2]
+        for (i in 1 until n - 1) m[i] = if (sl[i - 1] * sl[i] <= 0f) 0f else (sl[i - 1] + sl[i]) / 2f
+        for (i in 0 until n - 1) {
+            if (sl[i] == 0f) { m[i] = 0f; m[i + 1] = 0f; continue }
+            val a = m[i] / sl[i]; val b = m[i + 1] / sl[i]
+            val h = a * a + b * b
+            if (h > 9f) { val t = 3f / kotlin.math.sqrt(h); m[i] = t * a * sl[i]; m[i + 1] = t * b * sl[i] }
+        }
+        for (i in 0 until n - 1) {
+            val h = dx[i] / 3f
+            path.cubicTo(xs[i] + h, ys[i] + m[i] * h, xs[i + 1] - h, ys[i + 1] - m[i + 1] * h, xs[i + 1], ys[i + 1])
+        }
+        return path
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -85,9 +111,13 @@ class PerfChart(c: Context) : View(c) {
 
         // Axis values on the end side: top, zero, bottom.
         val tx = right + px(Tokens.SPACE_2)
-        fun axis(v: Double) { val yy = y(v); canvas.drawLine(left, yy, right, yy, gridP); canvas.drawText(fmt(v), tx, yy + textP.textSize / 3, textP) }
-        axis(hi - (hi - lo) * 0.08); axis(lo + (hi - lo) * 0.08)
         val y0 = y(0.0)
+        val gap = textP.textSize * 1.3f
+        fun axis(v: Double) {
+            val yy = y(v); canvas.drawLine(left, yy, right, yy, gridP)
+            if (abs(yy - y0) > gap) canvas.drawText(fmt(v), tx, yy + textP.textSize / 3, textP)   // never on top of the "0"
+        }
+        axis(hi - (hi - lo) * 0.08); axis(lo + (hi - lo) * 0.08)
         canvas.drawLine(left, y0, right, y0, zeroP)
         canvas.drawText("0", tx, y0 + textP.textSize / 3, textP)
 
@@ -106,23 +136,26 @@ class PerfChart(c: Context) : View(c) {
         } else {
             val last = pts.last().value
             val col = if (last >= 0) up else down
-            val path = Path()
-            pts.forEachIndexed { i, p -> if (i == 0) path.moveTo(xAt(i), y(p.value)) else path.lineTo(xAt(i), y(p.value)) }
-            val fill = Path(path).apply { lineTo(xAt(pts.size - 1), y0); lineTo(xAt(0), y0); close() }
-            fillP.shader = LinearGradient(0f, top, 0f, bottom, (col and 0x00FFFFFF) or 0x40000000, col and 0x00FFFFFF, Shader.TileMode.CLAMP)
+            val xs = FloatArray(pts.size) { xAt(it) }
+            val ys = FloatArray(pts.size) { y(pts[it].value) }
+            val path = smoothPath(xs, ys)
+            // Soft gradient under the line, fading towards the zero line (Binance-style area).
+            val fill = Path(path).apply { lineTo(xs.last(), y0); lineTo(xs.first(), y0); close() }
+            val peak = if (last >= 0) ys.minOrNull() ?: top else ys.maxOrNull() ?: bottom
+            fillP.shader = LinearGradient(0f, peak, 0f, y0, (col and 0x00FFFFFF) or 0x59000000, col and 0x00FFFFFF, Shader.TileMode.CLAMP)
             canvas.drawPath(fill, fillP)
             lineP.color = col
+            lineP.strokeWidth = 2.5f * d
+            lineP.setShadowLayer(6f * d, 0f, 2f * d, (col and 0x00FFFFFF) or 0x55000000)
             canvas.drawPath(path, lineP)
-            // A dot per trade when there are not too many to read.
-            if (pts.size <= 60) pts.forEachIndexed { i, p ->
-                if (p.win == null) return@forEachIndexed
-                dotP.color = if (p.win) up else down
-                canvas.drawCircle(xAt(i), y(p.value), 2.5f * d, dotP)
-            }
+            lineP.clearShadowLayer()
+            // Latest value: a dot with a soft halo.
+            dotP.color = (col and 0x00FFFFFF) or 0x40000000
+            canvas.drawCircle(xs.last(), ys.last(), 8f * d, dotP)
             dotP.color = col
-            canvas.drawCircle(xAt(pts.size - 1), y(last), 4.5f * d, dotP)
+            canvas.drawCircle(xs.last(), ys.last(), 4f * d, dotP)
             dotP.color = Ui.PANEL
-            canvas.drawCircle(xAt(pts.size - 1), y(last), 2f * d, dotP)
+            canvas.drawCircle(xs.last(), ys.last(), 1.8f * d, dotP)
         }
 
         // Time labels under the plot: first, middle and last.
