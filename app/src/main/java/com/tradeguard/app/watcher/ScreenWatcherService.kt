@@ -59,6 +59,7 @@ class ScreenWatcherService : AccessibilityService() {
     private var lastActiveResult = false
     private val tickRunnable = Runnable { tick() }
     private var testUntil = 0L
+    private var lastEventPkg = ""
     private var leaveUntil = 0L          // after "Leave": no lock glass for a moment, so it can never trap the phone
     private val homeApps: Set<String> by lazy {
         try {
@@ -178,6 +179,7 @@ class ScreenWatcherService : AccessibilityService() {
         val pkg = event?.packageName?.toString() ?: return
         L.load(this)
         if (neverLock(pkg)) return
+        lastEventPkg = pkg
         val prefs = Prefs(this)
         val keywords = prefs.keywords
 
@@ -564,6 +566,7 @@ class ScreenWatcherService : AccessibilityService() {
             append(if (locked) "locked" else "open")
             append(" · front=").append(front?.toString() ?: "-")
             append(" · ").append(lastFrontPkg).append(' ').append(lastFrontWhy)
+            append(" · ev=").append(lastEventPkg).append(" q=").append(quotexPkg ?: "-")
             append(" · glass=").append(if (overlay.lockShowing) "shown" else "none")
             if (overlay.mode.isNotEmpty()) append('(').append(overlay.mode).append(')')
             if (overlay.lastError.isNotEmpty()) append(" · err=").append(overlay.lastError.take(120))
@@ -588,6 +591,8 @@ class ScreenWatcherService : AccessibilityService() {
         lastFrontPkg = pkg
         if (neverLock(pkg)) { lastFrontWhy = "system/home"; return false }
         if (SystemClock.elapsedRealtime() < leaveUntil) { lastFrontWhy = "just left"; return false }
+        // An app (not a browser) where Quotex's trade panel was already seen: trust it.
+        if (!isBrowser(pkg) && (pkg == quotexPkg || pkg in prefs.watchedPackages)) { lastFrontWhy = "quotex app"; return true }
         run {
             val now = SystemClock.elapsedRealtime()
             // Quotex only when its trade panel (Buy/Sell + Timer) is on screen. A word like "Quotex"

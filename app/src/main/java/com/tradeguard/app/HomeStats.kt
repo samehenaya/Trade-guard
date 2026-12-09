@@ -46,7 +46,7 @@ class HomeStats(private val c: Context) {
             stat(L.t("نسبة الفوز", "Win rate"), if (done.isEmpty()) "—" else "${wins * 100 / done.size}%"),
         ))
         card.addView(pairRow(
-            stat(L.t("الصفقات", "Trades"), todays.size.toString()),
+            stat(L.t("الصفقات", "Trades"), done.size.toString() + if (todays.size > done.size) L.t(" (+${todays.size - done.size} مش محسوبة)", " (+${todays.size - done.size} not counted)") else ""),
             stat(L.t("ربح / خسارة", "Won / Lost"), "$wins / $losses"),
         ).apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) })
         view.addView(card)
