@@ -428,13 +428,20 @@ class ScreenWatcherService : AccessibilityService() {
         val now = System.currentTimeMillis()
         val normalMove = !previous.isNaN() && previous > 0 &&
             kotlin.math.abs(balance - previous) / previous <= prefs.jumpResetFraction
-        var stakes = com.tradeguard.app.guard.OpenStakes.parse(prefs.openStakes).expire(now)
+        val before = com.tradeguard.app.guard.OpenStakes.parse(prefs.openStakes)
+        // Results, one per trade: time over with nothing back = loss; money back = win (or even).
+        val results = ArrayList<Pair<String, Double>>()
+        before.items.filter { it.second <= now }.forEach { results.add("loss" to -it.first) }
+        var stakes = before.expire(now)
         if (normalMove && balance < previous - 0.009) {
             // Stake taken by a new trade: not a loss until the trade's time is over.
             val sec = maxOf(prefs.tradeSeconds, 5)
             stakes = stakes.add(previous - balance, now + sec * 1000L + STAKE_GRACE_MS)
             if (SystemClock.elapsedRealtime() - lastPressAt > 3000) startPressLock(prefs, "?", previous, previous - balance)
         } else if (normalMove && balance > previous + 0.009 && stakes.items.isNotEmpty()) {
+            val stake = stakes.items.first().first
+            val profit = (balance - previous) - stake
+            results.add((if (profit > 0.004) "win" else if (profit < -0.004) "loss" else "even") to profit)
             stakes = stakes.closeOldest()   // a trade paid back (win or refund)
         } else if (!normalMove && !previous.isNaN()) {
             stakes = com.tradeguard.app.guard.OpenStakes()   // account switched
@@ -454,11 +461,8 @@ class ScreenWatcherService : AccessibilityService() {
         val settled = now >= prefs.lastTradeAt + prefs.lastTradeLenSec * 1000L + SETTLE_GRACE_MS
         val zone = ZoneId.systemDefault()
         var day = prefs.dayState
-        if (settled && com.tradeguard.app.guard.TradeLog.hasOpen(prefs.tradeLog)) {
-            val before = com.tradeguard.app.guard.TradeLog.parse(prefs.tradeLog)
-            val idx = before.indexOfLast { it.status == "open" }
-            prefs.tradeLog = com.tradeguard.app.guard.TradeLog.settle(prefs.tradeLog, balance)
-            val status = com.tradeguard.app.guard.TradeLog.parse(prefs.tradeLog).getOrNull(idx)?.status ?: ""
+        for ((status, profit) in results) {
+            prefs.tradeLog = com.tradeguard.app.guard.TradeLog.settleOldest(prefs.tradeLog, status, profit)
             val (d2, dev) = DayGuard.onResult(day, status, now, prefs.lossesInRow, prefs.streakLockMinutes)
             day = d2
             if (dev is DayGuard.Event.Streak) {
@@ -468,6 +472,7 @@ class ScreenWatcherService : AccessibilityService() {
                 ensureTicking()
             }
         }
+        com.tradeguard.app.guard.TradeLog.expireOld(prefs.tradeLog, now).let { if (it != prefs.tradeLog) prefs.tradeLog = it }
         val settledNow = now >= prefs.lastTradeAt + prefs.lastTradeLenSec * 1000L + SETTLE_GRACE_MS
         if (!previous.isNaN() && previous > 0 && kotlin.math.abs(balance - previous) / previous > prefs.jumpResetFraction) {
             day = day.copy(baseline = Double.NaN)   // account switched
@@ -549,8 +554,8 @@ class ScreenWatcherService : AccessibilityService() {
             Notifier.show(this, L.t("انفتح القفل", "Unlocked"), L.t("بتقدر ترجع تتداول بانضباط.", "You can trade again, with discipline."))
         }
         val stakeRule = stakeRuleActive(prefs)
-        val otc = TradeScreen.isOtc(lastPair) && SystemClock.elapsedRealtime() - quotexPageAt < 60_000L
-        if (!locked && !pressActive && !stakeRule && !otc) {
+        val onQuotexNow = SystemClock.elapsedRealtime() - lastQuotexAt < 2_500L && buttons != null
+        if (!locked && !pressActive && !stakeRule && !onQuotexNow) {
             overlay.hideAll()
             lockFrontSince = 0L
             writeGlassDiag(prefs, false, null)
@@ -607,12 +612,62 @@ class ScreenWatcherService : AccessibilityService() {
             overlay.showPlus(Rect(pr.left - pad, pr.top - pad, pr.right + pad, pr.bottom + pad))
         } else overlay.hidePlus()
 
-        // 4) OTC note (does not block).
-        if (!locked && front && otc) overlay.showBanner(L.t("انتبه: زوج (OTC) مش سوق حقيقي", "Careful: OTC pair, not the real market"))
-        else overlay.hideBanner()
+        // 4) Armed glass: no trade running, Buy/Sell free. Takes the tap and passes on ONE.
+        if (!locked && front && !pressActive && !over && !forwarding && buttons != null) overlay.showArmed(pressArea()) { x, y -> forwardTap(x, y) }
+        else overlay.hideArmed()
+        overlay.hideBanner()
 
         ticking = true
         handler.postDelayed(tickRunnable, TICK_MS)
+    }
+
+    private var forwarding = false
+
+    /**
+     * The user tapped the armed glass. Start the one-trade lock FIRST (so a second tap hits the locked
+     * glass), then hand this one tap to the Quotex button under the finger. The guard never taps by itself.
+     */
+    private fun forwardTap(x: Float, y: Float) {
+        val prefs = Prefs(this)
+        if (SystemClock.elapsedRealtime() < pressUntil || prefs.activeLock() != null || forwarding) return
+        val root = appRoot() ?: return
+        val hit = nodeAt(root, x.toInt(), y.toInt(), 0)
+        var target = hit
+        while (target != null && !target.isClickable) target = target.parent
+        val texts = ArrayList<String>()
+        fun gather(n: AccessibilityNodeInfo?, d: Int) {
+            if (n == null || d > 6) return
+            n.text?.let { texts.add(it.toString()) }; n.contentDescription?.let { texts.add(it.toString()) }
+            for (i in 0 until n.childCount) gather(n.getChild(i), d + 1)
+        }
+        gather(target ?: hit, 0)
+        // Buy is on the left, Sell on the right (Quotex layout) when the label can't be read.
+        val b = buttons
+        val dir = texts.firstNotNullOfOrNull { TradeScreen.direction(it) }
+            ?: if (b != null) (if (x < (b.left + b.right) / 2f) "BUY" else "SELL") else "?"
+        startPressLock(prefs, dir, prefs.lastBalance)
+        val clicked = try { target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true } catch (e: Exception) { false }
+        if (clicked) { handler.post(tickRunnable); return }
+        // Fallback: a real tap at the same point. Glass steps aside for that one tap only.
+        forwarding = true
+        overlay.hideArmed(); overlay.hidePress()
+        val path = android.graphics.Path().apply { moveTo(x, y) }
+        val g = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 60)).build()
+        val done = object : GestureResultCallback() {
+            override fun onCompleted(d: android.accessibilityservice.GestureDescription?) { forwarding = false; ensureTicking() }
+            override fun onCancelled(d: android.accessibilityservice.GestureDescription?) { forwarding = false; ensureTicking() }
+        }
+        if (!dispatchGesture(g, done, null)) { forwarding = false; ensureTicking() }
+    }
+
+    /** Deepest node whose bounds hold (x, y). */
+    private fun nodeAt(n: AccessibilityNodeInfo?, x: Int, y: Int, depth: Int): AccessibilityNodeInfo? {
+        if (n == null || depth > MAX_DEPTH) return null
+        val r = Rect(); n.getBoundsInScreen(r)
+        if (!r.contains(x, y)) return null
+        for (i in n.childCount - 1 downTo 0) nodeAt(n.getChild(i), x, y, depth + 1)?.let { return it }
+        return n
     }
 
     /** Stake rule applies: a limit is set, a balance is known, and the stake field was seen just now. */

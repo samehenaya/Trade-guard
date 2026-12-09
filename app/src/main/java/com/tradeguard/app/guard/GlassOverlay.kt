@@ -194,6 +194,38 @@ class GlassOverlay(private val service: AccessibilityService) {
         bannerView = null
     }
 
+    private var armView: View? = null
+
+    /**
+     * "Armed" glass over Buy/Sell while no trade runs: it takes the user's own tap and hands it on
+     * to the button under it ([onTap] with screen x, y). Nearly invisible: a thin edge only.
+     */
+    fun showArmed(area: Rect, onTap: (Float, Float) -> Unit) {
+        val v = armView
+        if (v == null) {
+            val t = View(service).apply {
+                background = Ui.rounded(service, Color.TRANSPARENT, Tokens.RADIUS_LG, Color.parseColor("#550ECB81"))
+                setOnTouchListener { _, e ->
+                    if (e.action == android.view.MotionEvent.ACTION_UP) onTap(e.rawX, e.rawY)
+                    true
+                }
+            }
+            val p = params(area.width(), area.height()).apply { x = area.left; y = area.top }
+            if (add(t, p)) armView = t
+        } else {
+            val p = v.layoutParams as WindowManager.LayoutParams
+            if (p.x != area.left || p.y != area.top || p.width != area.width() || p.height != area.height()) {
+                p.x = area.left; p.y = area.top; p.width = area.width(); p.height = area.height()
+                try { wm.updateViewLayout(v, p) } catch (e: Exception) { }
+            }
+        }
+    }
+
+    fun hideArmed() {
+        armView?.let { try { wm.removeView(it) } catch (e: Exception) { } }
+        armView = null
+    }
+
     private var badgeView: TextView? = null
 
     /** Small pill at the very top of Quotex: shows the guard is watching (touch-through). */
@@ -225,5 +257,5 @@ class GlassOverlay(private val service: AccessibilityService) {
         badgeView = null
     }
 
-    fun hideAll() { hidePress(); hideLock(); hidePlus(); hideBanner() }
+    fun hideAll() { hidePress(); hideLock(); hidePlus(); hideBanner(); hideArmed() }
 }

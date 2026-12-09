@@ -27,10 +27,23 @@ object TradeLog {
 
     fun format(list: List<Trade>) = list.takeLast(KEEP).joinToString("\n") { it.line() }
 
-    /** New trade. A still-open earlier trade becomes "unknown" (overlap). */
-    fun open(text: String, t: Trade): String {
-        val list = parse(text).map { if (it.status == "open") it.copy(status = "unknown") else it }
-        return format(list + t)
+    /** New trade. Several can be open at once: each one is closed by its own stake (see [settleOldest]). */
+    fun open(text: String, t: Trade): String = format(parse(text) + t)
+
+    /** The oldest open trade got its result (from its stake: paid back = win/even, time over = loss). */
+    fun settleOldest(text: String, status: String, profit: Double): String {
+        val list = parse(text)
+        val i = list.indexOfFirst { it.status == "open" }
+        if (i < 0) return text
+        val p = Math.round(profit * 100) / 100.0
+        return format(list.toMutableList().also { it[i] = it[i].copy(profit = p, status = status) })
+    }
+
+    /** Open trades with no result long after their time: "unknown" (the stake was never seen). */
+    fun expireOld(text: String, now: Long): String {
+        val list = parse(text)
+        if (list.none { it.status == "open" && now > it.openMs + it.sec * 1000L + 60_000L }) return text
+        return format(list.map { if (it.status == "open" && now > it.openMs + it.sec * 1000L + 60_000L) it.copy(status = "unknown") else it })
     }
 
     /** Settle the open trade with the balance read after it closed. */

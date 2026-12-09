@@ -154,11 +154,17 @@ class TradeFeaturesTest {
         org.junit.Assert.assertEquals(8.5, tr.profit, 1e-9)
         t = L.open(t, com.tradeguard.app.guard.TradeLog.Trade(2L, "EUR/USD", 85, 5, "SELL", 10.0, 108.5, 0.0, "open"))
         t = L.open(t, com.tradeguard.app.guard.TradeLog.Trade(3L, "GBP/USD", 80, 5, "SELL", 10.0, 98.5, 0.0, "open"))
-        t = L.settle(t, 88.5)
+        // Two open at once: each gets its own result, oldest first.
+        t = L.settleOldest(t, "loss", -10.0)
+        t = L.settleOldest(t, "win", 8.0)
         val all = L.parse(t)
-        org.junit.Assert.assertEquals("unknown", all[1].status)
-        org.junit.Assert.assertEquals("loss", all[2].status)
-        org.junit.Assert.assertEquals(-10.0, all[2].profit, 1e-9)
+        org.junit.Assert.assertEquals("loss", all[1].status)
+        org.junit.Assert.assertEquals("win", all[2].status)
+        org.junit.Assert.assertEquals(8.0, all[2].profit, 1e-9)
+        // A trade never closed by a stake becomes unknown a minute after its time.
+        t = L.open(t, com.tradeguard.app.guard.TradeLog.Trade(10_000L, "X/Y", 0, 5, "BUY", 1.0, 1.0, 0.0, "open"))
+        org.junit.Assert.assertEquals("open", L.parse(L.expireOld(t, 20_000L)).last().status)
+        org.junit.Assert.assertEquals("unknown", L.parse(L.expireOld(t, 80_000L)).last().status)
     }
 
     @org.junit.Test fun readsPairPayoutStake() {
