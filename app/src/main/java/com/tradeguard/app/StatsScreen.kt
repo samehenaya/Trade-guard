@@ -27,7 +27,8 @@ class StatsScreen(private val c: Context) {
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         val log = Prefs(c).hourLog
-        val key = log + "#" + HourLog.dayOf(now, zone).first
+        val prefs = Prefs(c)
+        val key = log + "#" + HourLog.dayOf(now, zone).first + "#" + prefs.balancePoints.length + "#" + prefs.tradeLog.length
         if (key == shown) return
         shown = key
         col.removeAllViews()
@@ -63,6 +64,35 @@ class StatsScreen(private val c: Context) {
             }
         }
         if (sum.parent == null) col.addView(sum)
+
+        // ---- Balance today (line) ----
+        val pts = Prefs.parsePoints(prefs.balancePoints).filter { HourLog.dayOf(it.first, zone).first == todayKey }
+        val chartCard = Ui.card(c, L.t("الرصيد خلال اليوم", "Balance today"))
+        if (pts.size < 2) chartCard.addView(Ui.text(c, L.t("بيبيّن الرسم لما يصير في قراءات أكتر اليوم.", "The chart shows once there are more readings today."), Ui.T.BODY_SM, Ui.MUTED))
+        else {
+            chartCard.addView(LineChart(c, pts), LinearLayout.LayoutParams(-1, dp(c, 160)))
+            val lo = pts.minOf { it.second }; val hi = pts.maxOf { it.second }
+            chartCard.addView(Ui.text(c, L.t("أقل ${money(lo)}  ·  أعلى ${money(hi)}  ·  هلأ ${money(pts.last().second)}", "Low ${money(lo)}  ·  High ${money(hi)}  ·  Now ${money(pts.last().second)}"), Ui.T.CAPTION, Ui.MUTED).apply {
+                setPadding(0, dp(c, Tokens.SPACE_2), 0, 0)
+            })
+        }
+        col.addView(chartCard)
+
+        // ---- Win rate per pair ----
+        val done = com.tradeguard.app.guard.TradeLog.parse(prefs.tradeLog).filter { it.status == "win" || it.status == "loss" }
+        val pairCard = Ui.card(c, L.t("نسبة الفوز لكل زوج", "Win rate per pair"))
+        if (done.isEmpty()) pairCard.addView(Ui.text(c, L.t("لسا ما في صفقات مسكّرة.", "No closed trades yet."), Ui.T.BODY_SM, Ui.MUTED))
+        done.groupBy { it.pair }.entries.sortedByDescending { it.value.size }.forEach { (pair, list) ->
+            val w = list.count { it.status == "win" }
+            val net = list.sumOf { it.profit }
+            val rate = w * 100.0 / list.size
+            pairCard.addView(row(
+                pair,
+                L.t("ربح $w من ${list.size}  ·  ${sign(net)}", "won $w of ${list.size}  ·  ${sign(net)}"),
+                rate, pctText = String.format(Locale.US, "%.0f%%", rate), colorOverride = if (rate >= 55) Ui.GREEN else if (rate < 45) Ui.RED else Ui.TEXT,
+            ))
+        }
+        col.addView(pairCard)
 
         // ---- Today hour by hour ----
         val hours = Ui.card(c, L.t("اليوم ساعة بساعة", "Today hour by hour"))
@@ -114,7 +144,7 @@ class StatsScreen(private val c: Context) {
         addView(Ui.text(c, value, Ui.T.TITLE_MD, color, bold = true))
     }
 
-    private fun row(title: String, sub: String, p: Double) = LinearLayout(c).apply {
+    private fun row(title: String, sub: String, p: Double, pctText: String? = null, colorOverride: Int? = null) = LinearLayout(c).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0, dp(c, Tokens.SPACE_2), 0, dp(c, Tokens.SPACE_2))
@@ -122,10 +152,44 @@ class StatsScreen(private val c: Context) {
         texts.addView(Ui.text(c, title, Ui.T.BODY))
         texts.addView(Ui.text(c, sub, Ui.T.CAPTION, Ui.MUTED))
         addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(Ui.text(c, String.format(Locale.US, "%+.2f%%", p), Ui.T.TITLE_SM, color(p), bold = true))
+        addView(Ui.text(c, pctText ?: String.format(Locale.US, "%+.2f%%", p), Ui.T.TITLE_SM, colorOverride ?: color(p), bold = true))
     }
 
     private fun color(p: Double) = if (p > 0) Ui.GREEN else if (p < 0) Ui.RED else Ui.TEXT
 
     private fun sign(v: Double) = (if (v > 0) "+" else if (v < 0) "-" else "") + money(kotlin.math.abs(v))
+}
+
+/** Simple line of the balance through the day. Green if above the first point, red if below. */
+class LineChart(c: Context, private val pts: List<Pair<Long, Double>>) : View(c) {
+    private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 2.5f * c.resources.displayMetrics.density
+        strokeJoin = android.graphics.Paint.Join.ROUND
+    }
+    private val base = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 1f * c.resources.displayMetrics.density
+        color = Ui.STROKE
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 8f), 0f)
+    }
+
+    init { layoutDirection = LAYOUT_DIRECTION_LTR }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        if (pts.size < 2) return
+        val pad = 6f * resources.displayMetrics.density
+        val w = width - 2 * pad; val h = height - 2 * pad
+        val t0 = pts.first().first; val t1 = maxOf(pts.last().first, t0 + 1)
+        var lo = pts.minOf { it.second }; var hi = pts.maxOf { it.second }
+        if (hi - lo < 0.01) { lo -= 1; hi += 1 }
+        fun x(t: Long) = pad + w * (t - t0) / (t1 - t0).toFloat()
+        fun y(v: Double) = pad + h * (1f - ((v - lo) / (hi - lo)).toFloat())
+        val start = pts.first().second
+        canvas.drawLine(pad, y(start), pad + w, y(start), base)
+        line.color = if (pts.last().second >= start) Ui.GREEN else Ui.RED
+        val path = android.graphics.Path()
+        pts.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(p.first), y(p.second)) else path.lineTo(x(p.first), y(p.second)) }
+        canvas.drawPath(path, line)
+    }
 }

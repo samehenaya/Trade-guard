@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.tradeguard.app.core.Prefs
+import com.tradeguard.app.guard.DayGuard
 import com.tradeguard.app.guard.GlassOverlay
 import com.tradeguard.app.guard.HourGuard
 import com.tradeguard.app.guard.HourLog
@@ -58,6 +59,11 @@ class ScreenWatcherService : AccessibilityService() {
     private var lastActiveResult = false
     private val tickRunnable = Runnable { tick() }
     private var testUntil = 0L
+    private var lockFrontSince = 0L      // when Quotex was first seen while locked (kick out after a moment)
+    private var kickNoticeFor = 0L       // lock end we already told about
+    private var stakeValue: Double = Double.NaN
+    private var plusRect: Rect? = null   // the stake "+" button
+    private var stakeSeenAt = 0L
     private var lastDiagAt = 0L
     private var lastFrontPkg = ""
     private var lastFrontWhy = ""
@@ -74,6 +80,16 @@ class ScreenWatcherService : AccessibilityService() {
         overlay = GlassOverlay(this)
         instance = this
         Prefs(this).let { p ->
+            p.migrateRules()
+            val ds = p.dayState
+            if (!ds.baseline.isNaN() && ds.baseline < 1.0) p.dayState = ds.copy(baseline = Double.NaN)
+            // First run of the day rules: the day starts from the first hour recorded today.
+            val nowMs = System.currentTimeMillis(); val z = ZoneId.systemDefault()
+            val dayKey = HourLog.dayOf(nowMs, z).first
+            val todayLog = HourLog.days(p.hourLog).firstOrNull { it.day == dayKey }
+            if (p.dayState.dayStart != DayGuard.dayStart(nowMs, z) && todayLog != null && todayLog.start >= 1.0) {
+                p.dayState = DayGuard.State(DayGuard.dayStart(nowMs, z), todayLog.start, 0L, "", 0)
+            }
             p.hourLog = HourLog.sanitize(p.hourLog, p.hourTpPct, p.hourSlPct)
             // A misread start balance (below $1) also undoes the lock it caused.
             val hs = p.hourState
@@ -101,15 +117,24 @@ class ScreenWatcherService : AccessibilityService() {
         val prefs = Prefs(this)
         val now = System.currentTimeMillis()
         val hs = prefs.hourState
-        if (!prefs.unlockNotified && hs.lockUntil in 1..now) {
+        if (!prefs.unlockNotified && prefs.activeLock(now) == null && prefs.lastLockEnd in 1..now) {
             prefs.unlockNotified = true
-            Notifier.show(this, L.t("انفتح القفل", "Unlocked"), L.t("بلّشت ساعة جديدة. بتقدر ترجع تتداول بانضباط.", "A new hour started. You can trade again, with discipline."))
+            Notifier.show(this, L.t("انفتح القفل", "Unlocked"), L.t("بتقدر ترجع تتداول بانضباط.", "You can trade again, with discipline."))
         } else {
-            Notifier.show(
-                this, L.t("بلّشت ساعة جديدة", "New hour started"),
-                L.t("الحدود رجعت من الصفر: ربح ${pct(prefs.hourTpPct)} وخسارة ${pct(prefs.hourSlPct)}.",
-                    "Limits reset: +${pct(prefs.hourTpPct)} profit, -${pct(prefs.hourSlPct)} loss."),
-            )
+            val ds = prefs.dayState
+            val goal = prefs.dailyGoalPct
+            val today = ds.dayStart == DayGuard.dayStart(now, ZoneId.systemDefault()) && !ds.baseline.isNaN() && !prefs.lastBalance.isNaN()
+            val body = when {
+                goal <= 0 -> L.t("ساعة جديدة. تداول بانضباط.", "New hour. Trade with discipline.")
+                !today -> L.t("هدف اليوم ${pct(goal)}. لسا ما بلّشت.", "Today's goal is ${pct(goal)}. Not started yet.")
+                else -> {
+                    val made = DayGuard.pct(ds, prefs.effectiveBalance)
+                    val left = DayGuard.left(ds, prefs.effectiveBalance, goal)
+                    if (left <= 0) L.t("وصلت هدف اليوم.", "Daily goal reached.")
+                    else L.t("باقي ${pct(left)} من هدف اليوم (عملت ${pct(made)} من ${pct(goal)}).", "${pct(left)} left to today's goal (made ${pct(made)} of ${pct(goal)}).")
+                }
+            }
+            Notifier.show(this, L.t("بلّشت ساعة جديدة", "New hour started"), body)
         }
         scheduleHour()
     }
@@ -214,6 +239,13 @@ class ScreenWatcherService : AccessibilityService() {
             TradeScreen.findPayout(scan.texts, pi)?.let { lastPayout = it }
         }
         TradeScreen.findStake(scan.texts, screenHeight)?.let { lastStake = it }
+        val si = TradeScreen.findStakeItem(scan.texts, screenHeight)
+        if (si != null) {
+            stakeValue = TradeScreen.parseStake(si.text) ?: Double.NaN
+            stakeSeenAt = now
+            plusRect = TradeScreen.findPlus(scan.texts, si)?.let { Rect(it.left, it.top, it.right, it.bottom) }
+        }
+        if (stakeRuleActive(prefs) || TradeScreen.isOtc(lastPair)) ensureTicking()
         timer?.let {
             if (it != prefs.lastTimerSeconds) prefs.lastTimerSeconds = it
             // Keep the manual field in step with Quotex, so it is right if reading stops later.
@@ -336,6 +368,7 @@ class ScreenWatcherService : AccessibilityService() {
         if (stakesText != prefs.openStakes) prefs.openStakes = stakesText
         // What the balance really is once open trades are counted back in.
         val effective = balance + stakes.total
+        prefs.addBalancePoint(now, effective)
 
         var state = prefs.hourState
         if (!previous.isNaN() && previous > 0 && kotlin.math.abs(balance - previous) / previous > prefs.jumpResetFraction) {
@@ -344,10 +377,35 @@ class ScreenWatcherService : AccessibilityService() {
         if (!prefs.hourLockEnabled) { if (state != prefs.hourState) prefs.hourState = state; return }
 
         val settled = now >= prefs.lastTradeAt + prefs.lastTradeLenSec * 1000L + SETTLE_GRACE_MS
-        if (settled && com.tradeguard.app.guard.TradeLog.hasOpen(prefs.tradeLog)) {
-            prefs.tradeLog = com.tradeguard.app.guard.TradeLog.settle(prefs.tradeLog, balance)
-        }
         val zone = ZoneId.systemDefault()
+        var day = prefs.dayState
+        if (settled && com.tradeguard.app.guard.TradeLog.hasOpen(prefs.tradeLog)) {
+            val before = com.tradeguard.app.guard.TradeLog.parse(prefs.tradeLog)
+            val idx = before.indexOfLast { it.status == "open" }
+            prefs.tradeLog = com.tradeguard.app.guard.TradeLog.settle(prefs.tradeLog, balance)
+            val status = com.tradeguard.app.guard.TradeLog.parse(prefs.tradeLog).getOrNull(idx)?.status ?: ""
+            val (d2, dev) = DayGuard.onResult(day, status, now, prefs.lossesInRow, prefs.streakLockMinutes)
+            day = d2
+            if (dev is DayGuard.Event.Streak) {
+                prefs.unlockNotified = false
+                Notifier.show(this, L.t("خسرت ${dev.losses} صفقات ورا بعض", "${dev.losses} losses in a row"),
+                    L.t("كيوتكس مقفول لحد الساعة ${clock(dev.until)}. ارتاح وارجع بعقل صافي.", "Quotex is locked until ${clock(dev.until)}. Take a break."))
+                ensureTicking()
+            }
+        }
+        val settledNow = now >= prefs.lastTradeAt + prefs.lastTradeLenSec * 1000L + SETTLE_GRACE_MS
+        if (!previous.isNaN() && previous > 0 && kotlin.math.abs(balance - previous) / previous > prefs.jumpResetFraction) {
+            day = day.copy(baseline = Double.NaN)   // account switched
+        }
+        val (d3, gev) = DayGuard.evaluate(day, effective, now, zone, prefs.dailyGoalPct, settledNow)
+        day = d3
+        if (day != prefs.dayState) prefs.dayState = day
+        if (gev is DayGuard.Event.Goal) {
+            prefs.unlockNotified = false
+            Notifier.show(this, L.t("وصلت هدف اليوم ${pct(gev.pct)}", "Daily goal reached ${pct(gev.pct)}"),
+                L.t("ممتاز. كيوتكس مقفول لآخر اليوم. خلّي الربح بجيبتك.", "Well done. Quotex is locked for the rest of the day. Keep the profit."))
+            ensureTicking()
+        }
         // Judged on the effective balance, so pressing Buy/Sell can never trigger the loss lock.
         val (next, ev) = HourGuard.evaluate(state, effective, now, zone, prefs.hourTpPct, prefs.hourSlPct, true)
         if (next != prefs.hourState) prefs.hourState = next
@@ -381,8 +439,8 @@ class ScreenWatcherService : AccessibilityService() {
         com.tradeguard.app.ui.Ui.load(this)
         val prefs = Prefs(this)
         val now = System.currentTimeMillis()
-        val hs = prefs.hourState
-        val hourLocked = prefs.hourLockEnabled && HourGuard.isLocked(hs, now)
+        val lock = prefs.activeLock(now)
+        val locked = lock != null
         val pressLeft = pressUntil - SystemClock.elapsedRealtime()
         val pressActive = prefs.pressLockEnabled && pressLeft > 0
         val testLeft = testUntil - SystemClock.elapsedRealtime()
@@ -394,44 +452,88 @@ class ScreenWatcherService : AccessibilityService() {
                 titleColor = com.tradeguard.app.ui.Ui.PRIMARY,
                 onLeave = { testUntil = 0L; overlay.hideLock() },
             )
-            writeGlassDiag(prefs, hourLocked, null)
+            writeGlassDiag(prefs, locked, null)
             ticking = true
             handler.postDelayed(tickRunnable, TICK_MS)
             return
         }
-        if (!hourLocked && !prefs.unlockNotified && hs.lockUntil in 1..now) {
+        if (!locked && !prefs.unlockNotified && prefs.lastLockEnd in 1..now) {
             prefs.unlockNotified = true
-            Notifier.show(this, L.t("انفتح القفل", "Unlocked"), L.t("بلّشت ساعة جديدة. بتقدر ترجع تتداول بانضباط.", "A new hour started. You can trade again, with discipline."))
+            Notifier.show(this, L.t("انفتح القفل", "Unlocked"), L.t("بتقدر ترجع تتداول بانضباط.", "You can trade again, with discipline."))
         }
-        if (!hourLocked && !pressActive) {
+        val stakeRule = stakeRuleActive(prefs)
+        val otc = TradeScreen.isOtc(lastPair) && SystemClock.elapsedRealtime() - quotexPageAt < 60_000L
+        if (!locked && !pressActive && !stakeRule && !otc) {
             overlay.hideAll()
+            lockFrontSince = 0L
             writeGlassDiag(prefs, false, null)
             return
         }
         val front = quotexInFront(prefs)
-        writeGlassDiag(prefs, hourLocked, front)
-        if (hourLocked && front) {
-            val left = (hs.lockUntil - now) / 1000
-            val tp = hs.reason == HourGuard.TP
-            val change = if (prefs.lastBalance.isNaN()) 0.0 else HourGuard.changePct(hs, prefs.effectiveBalance)
+        writeGlassDiag(prefs, locked, front)
+
+        // 1) Lock: full-screen glass, and if Quotex stays open anyway, send the user to the home screen.
+        if (locked && front) {
+            val l = lock!!
+            val left = (l.until - now) / 1000
+            val title = when (l.reason) {
+                HourGuard.TP -> L.t("وصلت ربح الساعة", "Hour profit reached")
+                HourGuard.SL -> L.t("وصلت خسارة الساعة", "Hour loss limit reached")
+                DayGuard.GOAL -> L.t("وصلت هدف اليوم", "Daily goal reached")
+                else -> L.t("خسارتين ورا بعض", "Losses in a row")
+            }
+            val good = l.reason == HourGuard.TP || l.reason == DayGuard.GOAL
             overlay.showLock(
-                title = if (tp) L.t("وصلت هدف الساعة ${pct(change)}", "Hour target reached ${pct(change)}") else L.t("وصلت حد الخسارة ${pct(-change)}", "Loss limit reached ${pct(-change)}"),
-                body = com.tradeguard.app.ui.L.t("كيوتكس مقفول لحد الساعة ${clock(hs.lockUntil)}", "Quotex is locked until ${clock(hs.lockUntil)}") +
-                    "\n" + com.tradeguard.app.ui.L.t("باقي", "Left") + " " + String.format(Locale.US, "%d:%02d", left / 60, left % 60),
-                titleColor = if (tp) com.tradeguard.app.ui.Ui.GREEN else com.tradeguard.app.ui.Ui.RED,
+                title = title,
+                body = L.t("كيوتكس مقفول لحد الساعة ${clock(l.until)}", "Quotex is locked until ${clock(l.until)}") +
+                    "\n" + L.t("باقي", "Left") + " " + String.format(Locale.US, "%d:%02d:%02d", left / 3600, left / 60 % 60, left % 60),
+                titleColor = if (good) com.tradeguard.app.ui.Ui.GREEN else com.tradeguard.app.ui.Ui.RED,
                 onLeave = { performGlobalAction(GLOBAL_ACTION_HOME) },
             )
-        } else overlay.hideLock()
+            if (lockFrontSince == 0L) lockFrontSince = now
+            if (now - lockFrontSince > KICK_AFTER_MS) {
+                lockFrontSince = 0L
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                if (kickNoticeFor != l.until) {
+                    kickNoticeFor = l.until
+                    Notifier.show(this, L.t("كيوتكس مقفول", "Quotex is locked"), L.t("رجعتك للشاشة الرئيسية. بيفتح الساعة ${clock(l.until)}.", "Sent you to the home screen. It opens at ${clock(l.until)}."))
+                }
+            }
+        } else {
+            overlay.hideLock()
+            lockFrontSince = 0L
+        }
 
-        if (pressActive && front && !hourLocked) {
+        // 2) Buy/Sell glass: a trade is running, or the stake is above the limit.
+        val over = stakeRule && stakeValue > maxStakeNow(prefs) + 0.004
+        if (!locked && front && pressActive) {
             val sec = (pressLeft + 999) / 1000
             overlay.showPress(pressArea(), L.t("استنى $sec ث", "Wait $sec s"))
+        } else if (!locked && front && over) {
+            overlay.showPress(pressArea(), L.t("المبلغ أكبر من الحد ${money(maxStakeNow(prefs))}", "Stake above limit ${money(maxStakeNow(prefs))}"))
         } else overlay.hidePress()
+
+        // 3) Stake "+" glass: one more step would pass the limit.
+        val pr = plusRect
+        if (!locked && front && stakeRule && pr != null && stakeValue + 1.0 > maxStakeNow(prefs) + 0.004) {
+            val pad = (4 * resources.displayMetrics.density).toInt()
+            overlay.showPlus(Rect(pr.left - pad, pr.top - pad, pr.right + pad, pr.bottom + pad))
+        } else overlay.hidePlus()
+
+        // 4) OTC note (does not block).
+        if (!locked && front && otc) overlay.showBanner(L.t("انتبه: زوج (OTC) مش سوق حقيقي", "Careful: OTC pair, not the real market"))
+        else overlay.hideBanner()
 
         ticking = true
         handler.postDelayed(tickRunnable, TICK_MS)
     }
 
+    /** Stake rule applies: a limit is set, a balance is known, and the stake field was seen just now. */
+    private fun stakeRuleActive(prefs: Prefs): Boolean =
+        prefs.maxStakePct > 0 && !prefs.lastBalance.isNaN() && !stakeValue.isNaN() &&
+            SystemClock.elapsedRealtime() - stakeSeenAt < 5_000L
+
+    private fun maxStakeNow(prefs: Prefs): Double = DayGuard.maxStake(prefs.effectiveBalance, prefs.maxStakePct)
     private fun writeGlassDiag(prefs: Prefs, locked: Boolean, front: Boolean?) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastDiagAt < 1000L) return
@@ -534,6 +636,7 @@ class ScreenWatcherService : AccessibilityService() {
         private const val TICK_MS = 250L
         private const val PAGE_FRESH_MS = 4000L
         private const val ACTIVE_CHECK_MS = 800L
+        private const val KICK_AFTER_MS = 3000L
         /** Wait this long after a trade should have closed before trusting the balance. */
         private const val SETTLE_GRACE_MS = 4000L
         /** After a trade's time, wait this long for Quotex to pay before counting the stake as lost. */

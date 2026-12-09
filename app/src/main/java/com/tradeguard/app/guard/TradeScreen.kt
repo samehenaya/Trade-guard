@@ -91,6 +91,31 @@ object TradeScreen {
         return null
     }
 
+    /** The stake value item itself (to know where the stake field is). */
+    fun findStakeItem(items: List<Item>, screenHeight: Int): Item? {
+        val labels = items.filter { it.text.trim().lowercase() in STAKE_LABELS }
+        for (label in labels) {
+            val v = items.filter { it !== label && it.cy - label.cy in -screenHeight / 50..screenHeight / 8 }
+                .filter { parseStake(it.text) != null }
+                .minByOrNull { abs(it.cy - label.cy) + abs(it.cx - label.cx) / 2 }
+            if (v != null) return v
+        }
+        return null
+    }
+
+    private val PLUS_WORDS = setOf("+", "plus", "increase", "add", "زيادة")
+
+    /** The "+" button next to the stake value, or null. */
+    fun findPlus(items: List<Item>, stake: Item): Item? {
+        val h = maxOf(stake.bottom - stake.top, 20)
+        return items.filter { it !== stake }
+            .filter { t -> val x = t.text.trim().lowercase(); x in PLUS_WORDS || x.endsWith("plus") || x.contains("increase") }
+            .filter { abs(it.cy - stake.cy) < h * 2 }
+            .minByOrNull { abs(it.cx - stake.cx) + abs(it.cy - stake.cy) }
+    }
+
+    fun isOtc(pair: String) = pair.uppercase().contains("OTC")
+
     fun parseStake(raw: String): Double? {
         val t = raw.trim().replace("$", "").replace("USD", "").replace(",", "").trim()
         if (t.isEmpty() || t.length > 10) return null

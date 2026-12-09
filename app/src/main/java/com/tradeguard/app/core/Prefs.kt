@@ -87,13 +87,70 @@ class Prefs(context: Context) {
     /** Always on: a discipline tool has no off switch. */
     val hourLockEnabled: Boolean get() = true
 
+    /** Hourly profit / loss locks. 0 = off (default since the day rules, 2026-12-09). */
     var hourTpPct: Double
-        get() = getDouble("hour_tp_pct", 7.0)
-        set(v) = putDouble("hour_tp_pct", v.coerceIn(0.5, 100.0))
+        get() = getDouble("hour_tp_pct", 0.0)
+        set(v) = putDouble("hour_tp_pct", v.coerceIn(0.0, 100.0))
 
     var hourSlPct: Double
-        get() = getDouble("hour_sl_pct", 3.0)
-        set(v) = putDouble("hour_sl_pct", v.coerceIn(0.5, 100.0))
+        get() = getDouble("hour_sl_pct", 0.0)
+        set(v) = putDouble("hour_sl_pct", v.coerceIn(0.0, 100.0))
+
+    // ---- Day rules (DayGuard) ----
+
+    /** Daily goal in percent of the day's first balance. Reached = locked until the end of the day. 0 = off. */
+    var dailyGoalPct: Double
+        get() = getDouble("daily_goal_pct", 50.0)
+        set(v) = putDouble("daily_goal_pct", v.coerceIn(0.0, 1000.0))
+
+    /** Losing trades in a row that lock Quotex. 0 = off. */
+    var lossesInRow: Int
+        get() = sp.getInt("losses_in_row", 2)
+        set(v) = sp.edit().putInt("losses_in_row", v.coerceIn(0, 20)).apply()
+
+    /** How long the losing-streak lock lasts, in minutes. */
+    var streakLockMinutes: Int
+        get() = sp.getInt("streak_lock_min", 60)
+        set(v) = sp.edit().putInt("streak_lock_min", v.coerceIn(1, 24 * 60)).apply()
+
+    /** Biggest stake, in percent of the balance. 0 = off. */
+    var maxStakePct: Double
+        get() = getDouble("max_stake_pct", 5.0)
+        set(v) = putDouble("max_stake_pct", v.coerceIn(0.0, 100.0))
+
+    var dayState: com.tradeguard.app.guard.DayGuard.State
+        get() = com.tradeguard.app.guard.DayGuard.State(
+            dayStart = sp.getLong("dg_start", 0L),
+            baseline = getDouble("dg_base", Double.NaN),
+            lockUntil = sp.getLong("dg_until", 0L),
+            reason = sp.getString("dg_reason", "") ?: "",
+            lossStreak = sp.getInt("dg_streak", 0),
+        )
+        set(v) {
+            sp.edit().putLong("dg_start", v.dayStart).putLong("dg_until", v.lockUntil)
+                .putString("dg_reason", v.reason).putInt("dg_streak", v.lossStreak).apply()
+            putDouble("dg_base", v.baseline)
+        }
+
+    /** The lock that is on now (the one that ends last), or null. reason: tp, sl, goal, streak. */
+    data class Lock(val until: Long, val reason: String)
+
+    fun activeLock(now: Long = System.currentTimeMillis()): Lock? {
+        val h = hourState; val d = dayState
+        val a = if (now < h.lockUntil) Lock(h.lockUntil, h.reason) else null
+        val b = if (now < d.lockUntil) Lock(d.lockUntil, d.reason) else null
+        return listOfNotNull(a, b).maxByOrNull { it.until }
+    }
+
+    /** Last time any lock ended (for the "unlocked" notice). */
+    val lastLockEnd: Long get() = maxOf(hourState.lockUntil, dayState.lockUntil)
+
+    /** One-time switch to the day rules: the old hourly limits are turned off. */
+    fun migrateRules() {
+        if (sp.getBoolean("rules_v2", false)) return
+        putDouble("hour_tp_pct", 0.0); putDouble("hour_sl_pct", 0.0)
+        sp.edit().putBoolean("rules_v2", true).apply()
+    }
 
     /** One press per trade: glass over Buy/Sell for the trade time after each press. */
     val pressLockEnabled: Boolean get() = true
@@ -145,6 +202,19 @@ class Prefs(context: Context) {
     val effectiveBalance: Double
         get() = lastBalance + com.tradeguard.app.guard.OpenStakes.parse(openStakes).expire(System.currentTimeMillis()).total
 
+    /** Balance readings of the last 2 days for the chart: "ms:value;ms:value". */
+    var balancePoints: String
+        get() = sp.getString("balance_points", "") ?: ""
+        set(v) = sp.edit().putString("balance_points", v).apply()
+
+    fun addBalancePoint(ms: Long, v: Double) {
+        val list = parsePoints(balancePoints)
+        val last = list.lastOrNull()
+        if (last != null && ms - last.first < 60_000L && kotlin.math.abs(last.second - v) < 0.005) return
+        val kept = list.filter { ms - it.first < 48 * 3_600_000L }.takeLast(600) + (ms to v)
+        balancePoints = kept.joinToString(";") { "${it.first}:${it.second}" }
+    }
+
     /** Every trade, see TradeLog. */
     var tradeLog: String
         get() = sp.getString("trade_log", "") ?: ""
@@ -194,6 +264,9 @@ class Prefs(context: Context) {
         sp.edit().putLong(k, java.lang.Double.doubleToRawLongBits(v)).apply()
 
     companion object {
+        fun parsePoints(t: String): List<Pair<Long, Double>> = t.split(';').mapNotNull { p ->
+            val a = p.split(':'); if (a.size != 2) null else a[0].toLongOrNull()?.let { m -> a[1].toDoubleOrNull()?.let { m to it } }
+        }
         private const val KEY_TARGET = "profit_target"
         private const val KEY_PKG = "package_keyword"
         private const val KEY_TOP = "top_region_fraction"

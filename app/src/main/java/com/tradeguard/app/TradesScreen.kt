@@ -18,7 +18,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 
-/** Trades screen: today's summary and a table of every recorded trade (newest first). */
+/** Trades screen: today's summary and a card for every recorded trade (newest first). */
 class TradesScreen(private val c: Context) {
 
     val view = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
@@ -66,16 +66,11 @@ class TradesScreen(private val c: Context) {
         }
         view.addView(sum)
 
-        // ---- Table ----
+        // ---- Cards (one per trade, newest first) ----
         val table = Ui.card(c, L.t("كل الصفقات", "All trades"))
         if (all.isEmpty()) {
             table.addView(Ui.text(c, L.t("لسا ما في صفقات. أول ما تضغط شراء أو بيع بكيوتكس بتنسجّل هون.", "No trades yet. Each Buy/Sell press on Quotex is recorded here."), Ui.T.BODY_SM, Ui.MUTED))
         } else {
-            table.addView(row(
-                listOf(L.t("الوقت", "Time"), L.t("الزوج", "Pair"), L.t("الاتجاه", "Side"), L.t("المدة", "Time"),
-                    L.t("المبلغ", "Stake"), "%", L.t("النتيجة", "Result")),
-                header = true,
-            ))
             var lastDay: LocalDate? = null
             for (t in all.take(200)) {
                 val z = Instant.ofEpochMilli(t.openMs).atZone(zone)
@@ -85,21 +80,7 @@ class TradesScreen(private val c: Context) {
                         setPadding(0, dp(c, Tokens.SPACE_3), 0, dp(c, Tokens.SPACE_1))
                     })
                 }
-                val side = when (t.dir) { "BUY" -> L.t("شراء ▲", "Buy ▲"); "SELL" -> L.t("بيع ▼", "Sell ▼"); else -> "—" }
-                val result = when (t.status) {
-                    "open" -> L.t("شغّالة", "Open")
-                    "unknown" -> "?"
-                    else -> sign(t.profit)
-                }
-                val time = z.format(timeFmt).let { if (L.ar) it.replace("AM", "ص").replace("PM", "م") else it }
-                table.addView(row(
-                    listOf(time, t.pair.replace(" (OTC)", "\nOTC").replace("(OTC)", "\nOTC"), side, dur(t.sec),
-                        if (t.stake > 0) money(t.stake) else "—", if (t.payout > 0) "${t.payout}%" else "—", result),
-                    colors = mapOf(
-                        2 to (if (t.dir == "BUY") Ui.GREEN else if (t.dir == "SELL") Ui.RED else Ui.MUTED),
-                        6 to (if (t.status == "win") Ui.GREEN else if (t.status == "loss") Ui.RED else Ui.MUTED),
-                    ),
-                ))
+                table.addView(tradeCard(t, z.format(timeFmt).let { if (L.ar) it.replace("AM", "ص").replace("PM", "م") else it }))
             }
         }
         view.addView(table)
@@ -109,20 +90,36 @@ class TradesScreen(private val c: Context) {
         ), 12f, Ui.MUTED).apply { setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_3), dp(c, Tokens.SPACE_1), 0) })
     }
 
-    private val weights = floatArrayOf(1.25f, 1.3f, 1.0f, 0.8f, 0.9f, 0.7f, 1.05f)
-
-    private fun row(cells: List<String>, header: Boolean = false, colors: Map<Int, Int> = emptyMap()) = LinearLayout(c).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(c, Tokens.SPACE_2), 0, dp(c, Tokens.SPACE_2))
-        if (header) background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_SM)
-        cells.forEachIndexed { i, s ->
-            addView(Ui.text(c, s, if (header) Ui.T.MICRO else Ui.T.CAPTION, colors[i] ?: if (header) Ui.MUTED else Ui.TEXT, weight = if (header) 500 else if (i == 6) 600 else 400).apply {
-                // Amounts line up on the end edge; words stay at the start.
-                gravity = if (i >= 3) Gravity.END else Gravity.START
-                setPadding(dp(c, Tokens.SPACE_1), 0, dp(c, Tokens.SPACE_1), 0)
-            }, LinearLayout.LayoutParams(0, -2, weights[i]))
+    /** One trade: pair + side on top, result on the end; time, duration, stake (and payout if read) below. */
+    private fun tradeCard(t: TradeLog.Trade, time: String) = LinearLayout(c).apply {
+        orientation = LinearLayout.VERTICAL
+        background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_LG)
+        val p = dp(c, Tokens.SPACE_3)
+        setPadding(p, p, p, p)
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(c, Tokens.SPACE_2) }
+        val top = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val otc = t.pair.uppercase().contains("OTC")
+        top.addView(Ui.text(c, t.pair.replace("(OTC)", "").trim().ifEmpty { "?" }, Ui.T.TITLE_SM, bold = true))
+        val side = when (t.dir) { "BUY" -> L.t("شراء ▲", "Buy ▲"); "SELL" -> L.t("بيع ▼", "Sell ▼"); else -> "" }
+        if (side.isNotEmpty()) top.addView(Ui.text(c, side, Ui.T.CAPTION, if (t.dir == "BUY") Ui.GREEN else Ui.RED, weight = 600).apply {
+            setPadding(dp(c, Tokens.SPACE_2), 0, 0, 0)
+        })
+        if (otc) top.addView(Ui.text(c, "OTC", Ui.T.MICRO, Ui.ORANGE, weight = 600).apply { setPadding(dp(c, Tokens.SPACE_2), 0, 0, 0) })
+        top.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
+        val result = when (t.status) {
+            "open" -> L.t("شغّالة", "Open")
+            "unknown" -> L.t("مش معروفة", "Unknown")
+            else -> sign(t.profit)
         }
+        top.addView(Ui.text(c, result, Ui.T.TITLE_SM, if (t.status == "win") Ui.GREEN else if (t.status == "loss") Ui.RED else Ui.MUTED, bold = true))
+        addView(top)
+        val parts = listOfNotNull(
+            time,
+            dur(t.sec).takeIf { it != "—" },
+            if (t.stake > 0) L.t("المبلغ ", "Stake ") + money(t.stake) else null,
+            if (t.payout > 0) L.t("العائد ", "Payout ") + "${t.payout}%" else null,
+        )
+        addView(Ui.text(c, parts.joinToString("  ·  "), Ui.T.CAPTION, Ui.MUTED).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, 0) })
     }
 
     private fun pairRow(a: View, b: View) = LinearLayout(c).apply {

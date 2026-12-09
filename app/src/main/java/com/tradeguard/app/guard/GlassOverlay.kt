@@ -137,5 +137,62 @@ class GlassOverlay(private val service: AccessibilityService) {
         lockView = null; lockTitle = null; lockBody = null
     }
 
-    fun hideAll() { hidePress(); hideLock() }
+    private var plusView: View? = null
+
+    /** Small glass over the stake "+" button (stake reached the limit). */
+    fun showPlus(area: Rect) {
+        val v = plusView
+        if (v == null) {
+            val t = View(service).apply {
+                background = Ui.rounded(service, Ui.GLASS, Tokens.RADIUS_SM, Ui.PRIMARY)
+                isClickable = true
+                setOnTouchListener { _, _ -> true }
+            }
+            val p = params(area.width(), area.height()).apply { x = area.left; y = area.top }
+            if (add(t, p)) plusView = t
+        } else {
+            val p = v.layoutParams as WindowManager.LayoutParams
+            if (p.x != area.left || p.y != area.top || p.width != area.width() || p.height != area.height()) {
+                p.x = area.left; p.y = area.top; p.width = area.width(); p.height = area.height()
+                try { wm.updateViewLayout(v, p) } catch (e: Exception) { }
+            }
+        }
+    }
+
+    fun hidePlus() {
+        plusView?.let { try { wm.removeView(it) } catch (e: Exception) { } }
+        plusView = null
+    }
+
+    private var bannerView: TextView? = null
+
+    /** A note at the top of the screen that does not block touches (e.g. OTC pair). */
+    fun showBanner(text: String) {
+        val v = bannerView
+        if (v == null) {
+            val t = TextView(service).apply {
+                gravity = Gravity.CENTER
+                textSize = Ui.T.BODY_SM
+                setTextColor(Ui.ON_PRIMARY)
+                typeface = Ui.face(service, 600)
+                background = Ui.rounded(service, Ui.PRIMARY, Tokens.RADIUS_PILL)
+                val px = dp(service, Tokens.SPACE_3); val py = dp(service, Tokens.SPACE_1)
+                setPadding(px, py, px, py)
+                this.text = text
+            }
+            val p = params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+                flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = dp(service, 56)
+            }
+            if (add(t, p)) bannerView = t
+        } else if (v.text != text) v.text = text
+    }
+
+    fun hideBanner() {
+        bannerView?.let { try { wm.removeView(it) } catch (e: Exception) { } }
+        bannerView = null
+    }
+
+    fun hideAll() { hidePress(); hideLock(); hidePlus(); hideBanner() }
 }

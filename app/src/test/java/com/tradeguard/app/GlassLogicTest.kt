@@ -195,3 +195,48 @@ class OpenStakesTest {
         org.junit.Assert.assertEquals(0.0, com.tradeguard.app.guard.OpenStakes.parse("").total, 1e-9)
     }
 }
+
+class DayGuardTest {
+    private val zone = java.time.ZoneId.of("UTC")
+    private val t0 = java.time.Instant.parse("2026-12-09T08:00:00Z").toEpochMilli()
+
+    @org.junit.Test fun goalLocksUntilMidnight() {
+        var s = com.tradeguard.app.guard.DayGuard.State()
+        s = com.tradeguard.app.guard.DayGuard.evaluate(s, 200.0, t0, zone, 50.0, true).first
+        org.junit.Assert.assertEquals(200.0, s.baseline, 1e-9)
+        val (s2, ev) = com.tradeguard.app.guard.DayGuard.evaluate(s, 300.0, t0 + 60_000, zone, 50.0, true)
+        org.junit.Assert.assertTrue(ev is com.tradeguard.app.guard.DayGuard.Event.Goal)
+        org.junit.Assert.assertEquals(java.time.Instant.parse("2026-12-10T00:00:00Z").toEpochMilli(), s2.lockUntil)
+        org.junit.Assert.assertEquals(35.0, com.tradeguard.app.guard.DayGuard.left(s, 230.0, 50.0), 1e-9)
+    }
+
+    @org.junit.Test fun twoLossesLockOneHour() {
+        var s = com.tradeguard.app.guard.DayGuard.State(baseline = 100.0)
+        s = com.tradeguard.app.guard.DayGuard.onResult(s, "loss", t0, 2, 60).first
+        org.junit.Assert.assertEquals(0L, s.lockUntil)
+        s = com.tradeguard.app.guard.DayGuard.onResult(s, "win", t0, 2, 60).first
+        s = com.tradeguard.app.guard.DayGuard.onResult(s, "loss", t0, 2, 60).first
+        org.junit.Assert.assertEquals(0L, s.lockUntil)
+        val (s2, ev) = com.tradeguard.app.guard.DayGuard.onResult(s, "loss", t0, 2, 60)
+        org.junit.Assert.assertTrue(ev is com.tradeguard.app.guard.DayGuard.Event.Streak)
+        org.junit.Assert.assertEquals(t0 + 3_600_000L, s2.lockUntil)
+        org.junit.Assert.assertEquals(0, s2.lossStreak)
+    }
+
+    @org.junit.Test fun maxStakeFivePercent() {
+        org.junit.Assert.assertEquals(11.59, com.tradeguard.app.guard.DayGuard.maxStake(231.93, 5.0), 1e-9)
+    }
+
+    @org.junit.Test fun plusButtonNextToStake() {
+        val items = listOf(
+            com.tradeguard.app.guard.TradeScreen.Item("Investment", 600, 1500, 900, 1540),
+            com.tradeguard.app.guard.TradeScreen.Item("$10", 650, 1560, 850, 1620),
+            com.tradeguard.app.guard.TradeScreen.Item("-", 560, 1565, 620, 1615),
+            com.tradeguard.app.guard.TradeScreen.Item("+", 880, 1565, 940, 1615),
+        )
+        val st = com.tradeguard.app.guard.TradeScreen.findStakeItem(items, 2400)!!
+        org.junit.Assert.assertEquals("$10", st.text)
+        org.junit.Assert.assertEquals(880, com.tradeguard.app.guard.TradeScreen.findPlus(items, st)!!.left)
+        org.junit.Assert.assertTrue(com.tradeguard.app.guard.TradeScreen.isOtc("EUR/USD (OTC)"))
+    }
+}
