@@ -405,7 +405,7 @@ class MainActivity : Activity() {
         val sameHour = hs.hourStart == hStart && !hs.baseline.isNaN()
         balanceValue.text = if (last.isNaN()) "—" else money(last)
         baseValue.text = if (sameHour) money(hs.baseline) else "—"
-        val ch = if (sameHour && !last.isNaN()) HourGuard.changePct(hs, last) else 0.0
+        val ch = if (sameHour && !last.isNaN()) HourGuard.changePct(hs, prefs.effectiveBalance) else 0.0
 
         if (locked) {
             val left = (hs.lockUntil - now) / 1000

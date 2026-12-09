@@ -303,10 +303,24 @@ class ScreenWatcherService : AccessibilityService() {
     private fun glassOnBalance(prefs: Prefs, previous: Double, balance: Double) {
         // On Quotex the stake leaves the balance when a trade opens: a drop = a trade was opened
         // (also catches presses the click event missed).
-        if (!previous.isNaN() && balance < previous - 0.009 &&
-            (previous - balance) / previous <= prefs.jumpResetFraction &&
-            SystemClock.elapsedRealtime() - lastPressAt > 3000
-        ) startPressLock(prefs, "?", previous, previous - balance)
+        val now = System.currentTimeMillis()
+        val normalMove = !previous.isNaN() && previous > 0 &&
+            kotlin.math.abs(balance - previous) / previous <= prefs.jumpResetFraction
+        var stakes = com.tradeguard.app.guard.OpenStakes.parse(prefs.openStakes).expire(now)
+        if (normalMove && balance < previous - 0.009) {
+            // Stake taken by a new trade: not a loss until the trade's time is over.
+            val sec = maxOf(prefs.tradeSeconds, 5)
+            stakes = stakes.add(previous - balance, now + sec * 1000L + STAKE_GRACE_MS)
+            if (SystemClock.elapsedRealtime() - lastPressAt > 3000) startPressLock(prefs, "?", previous, previous - balance)
+        } else if (normalMove && balance > previous + 0.009 && stakes.items.isNotEmpty()) {
+            stakes = stakes.closeOldest()   // a trade paid back (win or refund)
+        } else if (!normalMove && !previous.isNaN()) {
+            stakes = com.tradeguard.app.guard.OpenStakes()   // account switched
+        }
+        val stakesText = stakes.format()
+        if (stakesText != prefs.openStakes) prefs.openStakes = stakesText
+        // What the balance really is once open trades are counted back in.
+        val effective = balance + stakes.total
 
         var state = prefs.hourState
         if (!previous.isNaN() && previous > 0 && kotlin.math.abs(balance - previous) / previous > prefs.jumpResetFraction) {
@@ -314,17 +328,17 @@ class ScreenWatcherService : AccessibilityService() {
         }
         if (!prefs.hourLockEnabled) { if (state != prefs.hourState) prefs.hourState = state; return }
 
-        val now = System.currentTimeMillis()
         val settled = now >= prefs.lastTradeAt + prefs.lastTradeLenSec * 1000L + SETTLE_GRACE_MS
         if (settled && com.tradeguard.app.guard.TradeLog.hasOpen(prefs.tradeLog)) {
             prefs.tradeLog = com.tradeguard.app.guard.TradeLog.settle(prefs.tradeLog, balance)
         }
         val zone = ZoneId.systemDefault()
-        val (next, ev) = HourGuard.evaluate(state, balance, now, zone, prefs.hourTpPct, prefs.hourSlPct, settled)
+        // Judged on the effective balance, so pressing Buy/Sell can never trigger the loss lock.
+        val (next, ev) = HourGuard.evaluate(state, effective, now, zone, prefs.hourTpPct, prefs.hourSlPct, true)
         if (next != prefs.hourState) prefs.hourState = next
-        if (settled && !next.baseline.isNaN() && next.hourStart == HourGuard.hourStart(now, zone)) {
+        if (!next.baseline.isNaN() && next.hourStart == HourGuard.hourStart(now, zone)) {
             val lockedThisHour = next.lockUntil > next.hourStart && next.lockUntil <= HourGuard.nextHour(next.hourStart, zone)
-            prefs.hourLog = HourLog.upsert(prefs.hourLog, next.hourStart, zone, next.baseline, balance, if (lockedThisHour) next.reason else "")
+            prefs.hourLog = HourLog.upsert(prefs.hourLog, next.hourStart, zone, next.baseline, effective, if (lockedThisHour) next.reason else "")
         }
         if (ev is HourGuard.Event.TakeProfit || ev is HourGuard.Event.StopLoss) prefs.unlockNotified = false
         when (ev) {
@@ -368,7 +382,7 @@ class ScreenWatcherService : AccessibilityService() {
         if (hourLocked && front) {
             val left = (hs.lockUntil - now) / 1000
             val tp = hs.reason == HourGuard.TP
-            val change = if (prefs.lastBalance.isNaN()) 0.0 else HourGuard.changePct(hs, prefs.lastBalance)
+            val change = if (prefs.lastBalance.isNaN()) 0.0 else HourGuard.changePct(hs, prefs.effectiveBalance)
             overlay.showLock(
                 title = if (tp) L.t("وصلت هدف الساعة ${pct(change)}", "Hour target reached ${pct(change)}") else L.t("وصلت حد الخسارة ${pct(-change)}", "Loss limit reached ${pct(-change)}"),
                 body = com.tradeguard.app.ui.L.t("كيوتكس مقفول لحد الساعة ${clock(hs.lockUntil)}", "Quotex is locked until ${clock(hs.lockUntil)}") +
@@ -445,6 +459,8 @@ class ScreenWatcherService : AccessibilityService() {
         private const val PAGE_FRESH_MS = 4000L
         /** Wait this long after a trade should have closed before trusting the balance. */
         private const val SETTLE_GRACE_MS = 4000L
+        /** After a trade's time, wait this long for Quotex to pay before counting the stake as lost. */
+        private const val STAKE_GRACE_MS = 6000L
         private const val MAX_DEPTH = 80
         private const val MAX_NODES = 5000
 

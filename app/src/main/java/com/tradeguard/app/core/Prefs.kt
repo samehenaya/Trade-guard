@@ -132,6 +132,15 @@ class Prefs(context: Context) {
         get() = sp.getInt("last_trade_len", 0)
         set(v) = sp.edit().putInt("last_trade_len", v).apply()
 
+    /** Stakes of trades still open, see OpenStakes. */
+    var openStakes: String
+        get() = sp.getString("open_stakes", "") ?: ""
+        set(v) = sp.edit().putString("open_stakes", v).apply()
+
+    /** Balance with the stakes of still-open trades counted back in (what the hour is judged on). */
+    val effectiveBalance: Double
+        get() = lastBalance + com.tradeguard.app.guard.OpenStakes.parse(openStakes).expire(System.currentTimeMillis()).total
+
     /** Every trade, see TradeLog. */
     var tradeLog: String
         get() = sp.getString("trade_log", "") ?: ""

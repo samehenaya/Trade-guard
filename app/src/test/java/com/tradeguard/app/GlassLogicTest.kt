@@ -179,3 +179,19 @@ class TradeFeaturesTest {
         org.junit.Assert.assertNull(S.direction("Upload"))
     }
 }
+
+class OpenStakesTest {
+    @org.junit.Test fun stakeIsNotALossUntilTheTradeEnds() {
+        var s = com.tradeguard.app.guard.OpenStakes()
+        // Balance 100, press: balance 90 (stake 10 taken). Effective stays 100.
+        s = s.add(10.0, 10_000L)
+        org.junit.Assert.assertEquals(100.0, 90.0 + s.expire(5_000L).total, 1e-9)
+        // Win: balance 108.5, oldest stake closed -> effective 108.5
+        org.junit.Assert.assertEquals(108.5, 108.5 + s.closeOldest().total, 1e-9)
+        // Loss: nothing comes back; after expiry effective = 90
+        org.junit.Assert.assertEquals(90.0, 90.0 + s.expire(10_001L).total, 1e-9)
+        val p = com.tradeguard.app.guard.OpenStakes.parse(s.add(5.0, 20_000L).format())
+        org.junit.Assert.assertEquals(15.0, p.total, 1e-9)
+        org.junit.Assert.assertEquals(0.0, com.tradeguard.app.guard.OpenStakes.parse("").total, 1e-9)
+    }
+}
