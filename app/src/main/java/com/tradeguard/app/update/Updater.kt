@@ -18,6 +18,11 @@ object Updater {
     const val ACTION_INSTALL_RESULT = "com.tradeguard.app.INSTALL_RESULT"
     const val RELEASE_PAGE = "https://github.com/samehenaya/Trade-guard/releases/latest"
     private const val API = "https://api.github.com/repos/samehenaya/Trade-guard/releases/tags/latest"
+    // Plain release downloads: not limited like the GitHub API (60 calls an hour per network).
+    private const val DL = "https://github.com/samehenaya/Trade-guard/releases/download/latest/"
+
+    /** Why the last check failed, in words (shown to the user). */
+    @Volatile var lastError: String = ""
     private val codeRegex = Regex("versionCode=(\\d+)")
 
     data class Release(val versionCode: Long, val apkUrl: String)
@@ -29,6 +34,18 @@ object Updater {
     }
 
     fun check(): Release? {
+        lastError = ""
+        try {
+            val code = get(DL + "version.txt").bufferedReader().use { it.readText() }.trim().toLongOrNull()
+            if (code != null) return Release(code, DL + "TradeGuard.apk")
+        } catch (e: Exception) { lastError = e.message ?: e.javaClass.simpleName }
+        return try { checkApi() } catch (e: Exception) {
+            lastError = (if (lastError.isEmpty()) "" else "$lastError; ") + (e.message ?: e.javaClass.simpleName)
+            throw e
+        }
+    }
+
+    private fun checkApi(): Release? {
         val json = JSONObject(get(API).bufferedReader().use { it.readText() })
         val code = codeRegex.find(json.optString("body"))?.groupValues?.get(1)?.toLongOrNull() ?: return null
         val assets = json.getJSONArray("assets")

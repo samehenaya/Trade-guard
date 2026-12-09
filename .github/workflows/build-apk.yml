@@ -54,8 +54,9 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           CODE=$("$BT/aapt" dump badging TradeGuard.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
           NAME=$("$BT/aapt" dump badging TradeGuard.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+          echo "$CODE" > version.txt
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest TradeGuard.apk \
+          gh release create latest TradeGuard.apk version.txt \
             --target "${GITHUB_SHA}" \
             --title "TradeGuard - latest build" \
             --notes "Version ${NAME} (versionCode=${CODE}). Built from ${GITHUB_REF_NAME} at ${GITHUB_SHA}. Debug build for the Quotex DEMO account." \

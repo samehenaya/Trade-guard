@@ -993,7 +993,8 @@ class MainActivity : Activity() {
                         startUpdate()
                     }
                 } else if (manual) {
-                    toast(if (r == null) L.t("ما قدرت أفحص. تأكد من الإنترنت.", "Could not check. Check your internet.") else L.t("عندك آخر نسخة", "You have the latest version"))
+                    toast(if (r == null) L.t("ما قدرت أفحص التحديث", "Could not check for updates") + (if (Updater.lastError.isNotEmpty()) " (${Updater.lastError.take(60)})" else "")
+                        else L.t("عندك آخر نسخة", "You have the latest version"))
                 }
             }
         }.start()
