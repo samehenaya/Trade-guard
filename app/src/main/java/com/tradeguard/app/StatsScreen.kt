@@ -15,7 +15,7 @@ import com.tradeguard.app.watcher.ScreenWatcherService.Companion.money
 import java.time.ZoneId
 import java.util.Locale
 
-/** Statistics screen: summary of today, today hour by hour, and the last days. Read-only. */
+/** Statistics screen: win rate per pair and previous days (today is on Home). Read-only. */
 class StatsScreen(private val c: Context) {
 
     val view = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
@@ -34,49 +34,6 @@ class StatsScreen(private val c: Context) {
         col.removeAllViews()
         val days = HourLog.days(log)
         val todayKey = HourLog.dayOf(now, zone).first
-        val today = days.firstOrNull { it.day == todayKey }
-
-        // ---- Today summary ----
-        val sum = Ui.card(c, L.t("خلاصة اليوم", "Today's summary"))
-        if (today == null) {
-            sum.addView(Ui.text(c, L.t("لسا ما في إشي اليوم. افتح كيوتكس وبلّش.", "Nothing today yet. Open Quotex to start."), Ui.T.BODY, Ui.MUTED))
-        } else {
-            val p = today.pct
-            sum.addView(Ui.text(c, String.format(Locale.US, "%+.2f%%", p), Ui.T.NUM_XL, color(p), bold = true))
-            sum.addView(Ui.text(c, L.t("${sign(today.end - today.start)} من ${money(today.start)} لـ ${money(today.end)}", "${sign(today.end - today.start)} from ${money(today.start)} to ${money(today.end)}"), Ui.T.BODY, Ui.MUTED))
-            col.addView(sum)
-            sum.addView(pairRow(
-                stat(L.t("الصفقات", "Trades"), today.trades.toString()),
-                stat(L.t("الساعات", "Hours"), today.hours.size.toString()),
-            ).apply { setPadding(0, dp(c, Tokens.SPACE_3), 0, 0) })
-            sum.addView(pairRow(
-                stat(L.t("قفل ربح", "Profit locks"), today.profitLocks.toString(), Ui.GREEN),
-                stat(L.t("قفل خسارة", "Loss locks"), today.lossLocks.toString(), Ui.RED),
-            ).apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) })
-            val best = today.hours.maxByOrNull { it.pct }
-            val worst = today.hours.minByOrNull { it.pct }
-            if (best != null && worst != null && today.hours.size > 1) {
-                val line = L.t("أحسن ساعة: ", "Best hour: ") + L.hour(best.hour) + String.format(Locale.US, "  %+.2f%%", best.pct) + "\n" +
-                    L.t("أضعف ساعة: ", "Weakest hour: ") + L.hour(worst.hour) + String.format(Locale.US, "  %+.2f%%", worst.pct)
-                sum.addView(Ui.text(c, line, Ui.T.BODY_SM, Ui.MUTED).apply {
-                    setPadding(0, dp(c, Tokens.SPACE_3), 0, 0)
-                })
-            }
-        }
-        if (sum.parent == null) col.addView(sum)
-
-        // ---- Balance today (line) ----
-        val pts = Prefs.parsePoints(prefs.balancePoints).filter { HourLog.dayOf(it.first, zone).first == todayKey }
-        val chartCard = Ui.card(c, L.t("الرصيد خلال اليوم", "Balance today"))
-        if (pts.size < 2) chartCard.addView(Ui.text(c, L.t("بيبيّن الرسم لما يصير في قراءات أكتر اليوم.", "The chart shows once there are more readings today."), Ui.T.BODY_SM, Ui.MUTED))
-        else {
-            chartCard.addView(LineChart(c, pts), LinearLayout.LayoutParams(-1, dp(c, 160)))
-            val lo = pts.minOf { it.second }; val hi = pts.maxOf { it.second }
-            chartCard.addView(Ui.text(c, L.t("أقل ${money(lo)}  ·  أعلى ${money(hi)}  ·  هلأ ${money(pts.last().second)}", "Low ${money(lo)}  ·  High ${money(hi)}  ·  Now ${money(pts.last().second)}"), Ui.T.CAPTION, Ui.MUTED).apply {
-                setPadding(0, dp(c, Tokens.SPACE_2), 0, 0)
-            })
-        }
-        col.addView(chartCard)
 
         // ---- Win rate per pair ----
         val done = com.tradeguard.app.guard.TradeLog.parse(prefs.tradeLog).filter { it.status == "win" || it.status == "loss" }
@@ -93,23 +50,6 @@ class StatsScreen(private val c: Context) {
             ))
         }
         col.addView(pairCard)
-
-        // ---- Today hour by hour ----
-        val hours = Ui.card(c, L.t("اليوم ساعة بساعة", "Today hour by hour"))
-        if (today == null) hours.addView(Ui.text(c, L.t("لسا ما في ساعات.", "No hours yet."), Ui.T.BODY_SM, Ui.MUTED))
-        today?.hours?.reversed()?.forEach { h ->
-            val mark = when (h.reason) {
-                HourGuard.TP -> L.t("  ·  قفل ربح", "  ·  profit lock")
-                HourGuard.SL -> L.t("  ·  قفل خسارة", "  ·  loss lock")
-                else -> ""
-            }
-            hours.addView(row(
-                L.t("الساعة ", "") + L.hour(h.hour) + mark,
-                L.t("${money(h.start)} ← ${money(h.end)}  ·  صفقات ${h.trades}", "${money(h.start)} → ${money(h.end)}  ·  trades ${h.trades}"),
-                h.pct,
-            ))
-        }
-        col.addView(hours)
 
         // ---- Last days ----
         val pastCard = Ui.card(c, L.t("الأيام الماضية", "Previous days"))

@@ -8,7 +8,7 @@ package com.tradeguard.app.guard
  * and pays stake + profit at close).
  */
 object TradeLog {
-    const val KEEP = 500
+    const val KEEP = 3000
 
     data class Trade(
         val openMs: Long, val pair: String, val payout: Int, val sec: Int, val dir: String,

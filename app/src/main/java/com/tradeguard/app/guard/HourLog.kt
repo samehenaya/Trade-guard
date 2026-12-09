@@ -8,7 +8,7 @@ import java.time.ZoneId
  * Kept as text lines "yyyy-MM-dd|HH|start|end|reason|trades", newest last, last [KEEP_DAYS] days. Pure Kotlin.
  */
 object HourLog {
-    const val KEEP_DAYS = 14
+    const val KEEP_DAYS = 62
 
     data class Entry(
         val day: String, val hour: Int, val start: Double, val end: Double, val reason: String, val trades: Int = 0,

@@ -109,7 +109,7 @@ class HourLogTest {
         org.junit.Assert.assertEquals((106.0 - 999.0) / 999.0 * 100, d.pct, 1e-9)
         org.junit.Assert.assertEquals(1, d.locks)
         // Old days are dropped.
-        for (day in 1..20) t = com.tradeguard.app.guard.HourLog.upsert(t, java.time.ZonedDateTime.of(2026, 11, day, 10, 0, 0, 0, zone).toInstant().toEpochMilli(), zone, 1.0, 1.0, "")
+        for (day in 1..com.tradeguard.app.guard.HourLog.KEEP_DAYS + 5) t = com.tradeguard.app.guard.HourLog.upsert(t, java.time.ZonedDateTime.of(2026, 9, 1, 10, 0, 0, 0, zone).plusDays(day.toLong()).toInstant().toEpochMilli(), zone, 1.0, 1.0, "")
         org.junit.Assert.assertEquals(com.tradeguard.app.guard.HourLog.KEEP_DAYS, com.tradeguard.app.guard.HourLog.days(t).size)
     }
 }

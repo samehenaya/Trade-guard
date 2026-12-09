@@ -132,22 +132,8 @@ class ScreenWatcherService : AccessibilityService() {
         if (!prefs.unlockNotified && prefs.activeLock(now) == null && prefs.lastLockEnd in 1..now) {
             prefs.unlockNotified = true
             Notifier.show(this, L.t("انفتح القفل", "Unlocked"), L.t("بتقدر ترجع تتداول بانضباط.", "You can trade again, with discipline."))
-        } else {
-            val ds = prefs.dayState
-            val goal = prefs.dailyGoalPct
-            val today = ds.dayStart == DayGuard.dayStart(now, ZoneId.systemDefault()) && !ds.baseline.isNaN() && !prefs.lastBalance.isNaN()
-            val body = when {
-                goal <= 0 -> L.t("ساعة جديدة. تداول بانضباط.", "New hour. Trade with discipline.")
-                !today -> L.t("هدف اليوم ${pct(goal)}. لسا ما بلّشت.", "Today's goal is ${pct(goal)}. Not started yet.")
-                else -> {
-                    val made = DayGuard.pct(ds, prefs.effectiveBalance)
-                    val left = DayGuard.left(ds, prefs.effectiveBalance, goal)
-                    if (left <= 0) L.t("وصلت هدف اليوم.", "Daily goal reached.")
-                    else L.t("باقي ${pct(left)} من هدف اليوم (عملت ${pct(made)} من ${pct(goal)}).", "${pct(left)} left to today's goal (made ${pct(made)} of ${pct(goal)}).")
-                }
-            }
-            Notifier.show(this, L.t("بلّشت ساعة جديدة", "New hour started"), body)
         }
+        // No hourly reminder any more (Sameh, 2026-12-09): only the unlock notice.
         scheduleHour()
     }
 

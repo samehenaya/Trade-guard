@@ -82,6 +82,7 @@ class MainActivity : Activity() {
     private lateinit var lossHalf: View
     private lateinit var midLabel: TextView
     private lateinit var rulesNote: TextView
+    private lateinit var homeStats: HomeStats
     private lateinit var lossLabel: TextView
     private lateinit var gainLabel: TextView
     private lateinit var balanceValue: TextView
@@ -359,11 +360,13 @@ class MainActivity : Activity() {
 
         val chips = row().apply { setPadding(0, dp(c, Tokens.SPACE_3), 0, 0) }
         tradeChip = chip(); buttonsChip = chip()
-        chips.addView(tradeChip)
-        chips.addView(buttonsChip, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(c, Tokens.SPACE_2) })
+        chips.addView(buttonsChip)
+        chips.addView(tradeChip, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(c, Tokens.SPACE_2) })
         heroCard.addView(chips)
         col.addView(heroCard)
 
+        homeStats = HomeStats(c)
+        col.addView(homeStats.view)
         rulesNote = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED).apply {
             setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_4), dp(c, Tokens.SPACE_1), 0)
         }
@@ -442,14 +445,16 @@ class MainActivity : Activity() {
         tradeChip.startIcon(R.drawable.ic_touch, Ui.MUTED, Tokens.ICON_SM, Tokens.SPACE_1)
         val nLoss = prefs.lossesInRow
         val streak = if (today) ds.lossStreak else 0
-        buttonsChip.text = L.t("خسارات ورا بعض $streak من $nLoss", "Losses in a row $streak of $nLoss")
+        buttonsChip.text = L.t("خسارات ورا بعض $streak من $nLoss", "Losses in a row $streak / $nLoss")
+        buttonsChip.textSize = Ui.T.BODY_SM
         Ui.style(buttonsChip, if (streak > 0) "down" else "")
         buttonsChip.startIcon(R.drawable.ic_warning, if (streak > 0) Ui.RED else Ui.MUTED, Tokens.ICON_SM, Tokens.SPACE_1)
         buttonsChip.visibility = if (nLoss > 0) View.VISIBLE else View.GONE
 
+        homeStats.refresh()
         rulesNote.text = L.t(
-            "القواعد: هدف اليوم ${trim(goal)}% بيقفل لآخر اليوم. $nLoss خسارات ورا بعض بتقفل ${prefs.streakLockMinutes} دقيقة. المبلغ ما بيزيد عن ${trim(prefs.maxStakePct)}% من الرصيد، وصفقة وحدة بنفس الوقت.",
-            "Rules: daily goal ${trim(goal)}% locks until the end of the day. $nLoss losses in a row lock for ${prefs.streakLockMinutes} min. Stake at most ${trim(prefs.maxStakePct)}% of the balance, one trade at a time.",
+            "القاعدة الأهم: $nLoss خسارات ورا بعض بتقفل كيوتكس ${prefs.streakLockMinutes} دقيقة.\nوكمان: هدف اليوم ${trim(goal)}% بيقفل لآخر اليوم. المبلغ ما بيزيد عن ${trim(prefs.maxStakePct)}% من الرصيد، وصفقة وحدة بنفس الوقت.",
+            "Main rule: $nLoss losses in a row lock Quotex for ${prefs.streakLockMinutes} min.\nAlso: daily goal ${trim(goal)}% locks until the end of the day. Stake at most ${trim(prefs.maxStakePct)}% of the balance, one trade at a time.",
         ) + if (locked) "\n\n" + L.t("فحص الزجاج: ", "Glass check: ") + prefs.glassDiag.ifEmpty { "-" } else ""
     }
 
