@@ -59,6 +59,17 @@ class ScreenWatcherService : AccessibilityService() {
     private var lastActiveResult = false
     private val tickRunnable = Runnable { tick() }
     private var testUntil = 0L
+    private var leaveUntil = 0L          // after "Leave": no lock glass for a moment, so it can never trap the phone
+    private val homeApps: Set<String> by lazy {
+        try {
+            packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)
+                .map { it.activityInfo.packageName }.toSet()
+        } catch (e: Exception) { emptySet() }
+    }
+
+    /** Home screen, settings, system UI, keyboards, our own app: never Quotex, never locked. */
+    private fun neverLock(pkg: String) = pkg == packageName || pkg in IGNORED || pkg in homeApps ||
+        pkg == "com.android.settings" || pkg.contains("launcher") || pkg.contains("inputmethod") || pkg.startsWith("com.android.systemui")
     private var lockFrontSince = 0L      // when Quotex was first seen while locked (kick out after a moment)
     private var kickNoticeFor = 0L       // lock end we already told about
     private var stakeValue: Double = Double.NaN
@@ -81,6 +92,7 @@ class ScreenWatcherService : AccessibilityService() {
         instance = this
         Prefs(this).let { p ->
             p.migrateRules()
+            p.watchedPackages = p.watchedPackages.filterNot { neverLock(it) }.toSet()
             val ds = p.dayState
             if (!ds.baseline.isNaN() && ds.baseline < 1.0) p.dayState = ds.copy(baseline = Double.NaN)
             // First run of the day rules: the day starts from the first hour recorded today.
@@ -179,7 +191,7 @@ class ScreenWatcherService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
         L.load(this)
-        if (pkg == packageName || pkg in IGNORED) return
+        if (neverLock(pkg)) return
         val prefs = Prefs(this)
         val keywords = prefs.keywords
 
@@ -208,7 +220,7 @@ class ScreenWatcherService : AccessibilityService() {
             val ps = Scan(); collect(root, ps, 0)
             val h = resources.displayMetrics.heightPixels
             val pb = TradeScreen.findButtons(ps.texts, h, TradeScreen.words(prefs.buttonWords))
-            if (!ps.mentionsKeyword(keywords) && (pb == null || TradeScreen.findTimerSeconds(ps.texts, h, pb) == null)) return
+            if (pb == null || TradeScreen.findTimerSeconds(ps.texts, h, pb) == null) return
             prefs.watchedPackages = prefs.watchedPackages + pkg
             watched = true
         }
@@ -505,12 +517,12 @@ class ScreenWatcherService : AccessibilityService() {
                 body = L.t("كيوتكس مقفول لحد الساعة ${clock(l.until)}", "Quotex is locked until ${clock(l.until)}") +
                     "\n" + L.t("باقي", "Left") + " " + String.format(Locale.US, "%d:%02d:%02d", left / 3600, left / 60 % 60, left % 60),
                 titleColor = if (good) com.tradeguard.app.ui.Ui.GREEN else com.tradeguard.app.ui.Ui.RED,
-                onLeave = { performGlobalAction(GLOBAL_ACTION_HOME) },
+                onLeave = { leaveNow() },
             )
             if (lockFrontSince == 0L) lockFrontSince = now
             if (now - lockFrontSince > KICK_AFTER_MS) {
                 lockFrontSince = 0L
-                performGlobalAction(GLOBAL_ACTION_HOME)
+                leaveNow()
                 if (kickNoticeFor != l.until) {
                     kickNoticeFor = l.until
                     Notifier.show(this, L.t("كيوتكس مقفول", "Quotex is locked"), L.t("رجعتك للشاشة الرئيسية. بيفتح الساعة ${clock(l.until)}.", "Sent you to the home screen. It opens at ${clock(l.until)}."))
@@ -551,6 +563,12 @@ class ScreenWatcherService : AccessibilityService() {
             SystemClock.elapsedRealtime() - stakeSeenAt < 5_000L
 
     private fun maxStakeNow(prefs: Prefs): Double = DayGuard.maxStake(prefs.effectiveBalance, prefs.maxStakePct)
+    private fun leaveNow() {
+        leaveUntil = SystemClock.elapsedRealtime() + 2_000L
+        overlay.hideLock(); overlay.hidePress(); overlay.hidePlus()
+        performGlobalAction(GLOBAL_ACTION_HOME)
+    }
+
     private fun writeGlassDiag(prefs: Prefs, locked: Boolean, front: Boolean?) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastDiagAt < 1000L) return
@@ -582,19 +600,19 @@ class ScreenWatcherService : AccessibilityService() {
         if (root == null) { lastFrontPkg = "?"; lastFrontWhy = "no window"; return overlay.lockShowing }
         val pkg = root.packageName?.toString() ?: return overlay.lockShowing
         lastFrontPkg = pkg
-        if (pkg == packageName) { lastFrontWhy = "own app"; return false }
-        if (!isBrowser(pkg) && (pkg == quotexPkg || pkg in prefs.watchedPackages)) { lastFrontWhy = "app"; return true }
+        if (neverLock(pkg)) { lastFrontWhy = "system/home"; return false }
+        if (SystemClock.elapsedRealtime() < leaveUntil) { lastFrontWhy = "just left"; return false }
         run {
             val now = SystemClock.elapsedRealtime()
-            if (pkg == quotexPagePkg && quotexPageAt > 0 && now - quotexPageAt < PAGE_FRESH_MS) { lastFrontWhy = "page fresh"; return true }
-            // Chrome does not always send events (a still page, or our glass on top), so look ourselves.
+            // Quotex only when its trade panel (Buy/Sell + Timer) is on screen. A word like "Quotex"
+            // alone is not enough (the home screen shows an app icon called Quotex).
             if (now - lastActiveCheckAt < ACTIVE_CHECK_MS) return lastActiveResult && pkg == quotexPagePkg
             lastActiveCheckAt = now
             val scan = Scan()
             collect(root, scan, 0)
             val h = resources.displayMetrics.heightPixels
             val box = TradeScreen.findButtons(scan.texts, h, TradeScreen.words(prefs.buttonWords))
-            val isQuotex = scan.mentionsKeyword(prefs.keywords) || (box != null && TradeScreen.findTimerSeconds(scan.texts, h, box) != null)
+            val isQuotex = box != null && TradeScreen.findTimerSeconds(scan.texts, h, box) != null
             lastActiveResult = isQuotex
             lastFrontWhy = "scan n=${scan.nodes} kw=${scan.mentionsKeyword(prefs.keywords)} btn=${box != null}"
             quotexPagePkg = pkg
