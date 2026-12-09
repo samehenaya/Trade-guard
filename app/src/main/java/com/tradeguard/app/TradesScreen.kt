@@ -49,6 +49,20 @@ class TradesScreen(private val c: Context) {
             stat(L.t("نسبة الفوز", "Win rate"), if (done.isEmpty()) "—" else "${wins * 100 / done.size}%")).apply { setPadding(0, dp(c, 12), 0, 0) })
         sum.addView(pairRow(stat(L.t("رابحة", "Won"), wins.toString(), Ui.GREEN),
             stat(L.t("خاسرة", "Lost"), losses.toString(), Ui.RED)).apply { setPadding(0, dp(c, 8), 0, 0) })
+        val evens = done.count { it.status == "even" }
+        val other = todays.size - wins - losses
+        if (other > 0) {
+            val open = todays.count { it.status == "open" }
+            val unknown = todays.count { it.status == "unknown" }
+            val parts = listOfNotNull(
+                if (open > 0) L.t("$open مفتوحة", "$open open") else null,
+                if (unknown > 0) L.t("$unknown مش معروفة (صفقتين مع بعض)", "$unknown unknown (two at once)") else null,
+                if (evens > 0) L.t("$evens تعادل", "$evens even") else null,
+            )
+            sum.addView(Ui.text(c, L.t("والباقي: ", "Others: ") + parts.joinToString("، "), 12f, Ui.MUTED).apply {
+                setPadding(0, dp(c, 10), 0, 0)
+            })
+        }
         view.addView(sum)
 
         // ---- Table ----
@@ -107,7 +121,6 @@ class TradesScreen(private val c: Context) {
                 setPadding(dp(c, 1), 0, dp(c, 1), 0)
             }, LinearLayout.LayoutParams(0, -2, weights[i]))
         }
-        if (!header) addView(View(c))
     }
 
     private fun pairRow(a: View, b: View) = LinearLayout(c).apply {
