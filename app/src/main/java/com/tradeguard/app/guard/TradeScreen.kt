@@ -114,6 +114,18 @@ object TradeScreen {
             .minByOrNull { abs(it.cx - stake.cx) + abs(it.cy - stake.cy) }
     }
 
+    private val DEMO_RX = Regex("(?i)(^|[^a-z])demo([^a-z]|$)|تجريبي")
+    private val LIVE_RX = Regex("(?i)(^|[^a-z])(live|real)([^a-z]|$)|حقيقي")
+
+    /** "demo" / "live" for an account label ("Demo account", "LIVE", "Real account"), else null. Short texts only. */
+    fun accountKind(text: String): String? {
+        val t = text.trim()
+        if (t.isEmpty() || t.length > 24) return null
+        if (DEMO_RX.containsMatchIn(t)) return "demo"
+        if (LIVE_RX.containsMatchIn(t) && !t.contains('|')) return "live"
+        return null
+    }
+
     /** The Quotex trade page = Buy/Sell buttons + a trade Timer on screen together. Never a keyword. */
     fun isTradePage(items: List<Item>, screenHeight: Int, words: List<String>): Boolean {
         val b = findButtons(items, screenHeight, words) ?: return false

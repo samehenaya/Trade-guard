@@ -16,7 +16,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 /** Statistics screen: win rate per pair and previous days (today is on Home). Read-only. */
-class StatsScreen(private val c: Context) {
+class StatsScreen(private val c: Context, private val ledger: String = Prefs.LIVE) {
 
     val view = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
     private val col get() = view
@@ -26,8 +26,8 @@ class StatsScreen(private val c: Context) {
     fun refresh() {
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
-        val log = Prefs(c).hourLog
-        val prefs = Prefs(c)
+        val prefs = Prefs(c, ledger)
+        val log = prefs.hourLog
         val key = log + "#" + HourLog.dayOf(now, zone).first + "#" + prefs.balancePoints.length + "#" + prefs.tradeLog.length
         if (key == shown) return
         shown = key

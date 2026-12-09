@@ -6,8 +6,32 @@ import android.content.Context
  * All editable settings and the live session state, in one place.
  * Later features (glass layer, rating bar) add their settings here too.
  */
-class Prefs(context: Context) {
+/**
+ * [ledger]: which account's records to use: [LIVE], [DEMO], or null = the account Quotex shows now.
+ * Settings are shared; balance, trades, hours, locks and streak are kept apart per account.
+ */
+class Prefs(context: Context, private val ledger: String? = null) {
     private val sp = context.applicationContext.getSharedPreferences("trade_guard", Context.MODE_PRIVATE)
+
+    /** Account Quotex shows now (LIVE when the label cannot be read: the safe side). */
+    var currentAccount: String
+        get() = sp.getString("account", LIVE) ?: LIVE
+        set(v) = sp.edit().putString("account", v).apply()
+
+    /** The account these records belong to. */
+    val account: String get() = ledger ?: currentAccount
+    val isDemo: Boolean get() = account == DEMO
+
+    /** Key of a per-account record: live keys are the old names, demo keys get "demo_" in front. */
+    private fun lk(k: String) = if (account == DEMO) "demo_$k" else k
+
+    /** Demo only: lift the lock and clear the losing streak, so the current settings start fresh. */
+    fun unlockDemo() {
+        if (!isDemo) return
+        dayState = dayState.copy(lockUntil = 0L, reason = "", lossStreak = 0)
+        hourState = hourState.copy(lockUntil = 0L, reason = "")
+        unlockNotified = true
+    }
 
     // ---- Editable settings ----
 
@@ -74,12 +98,12 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean(KEY_ALERTED, v).apply()
 
     var lastBalance: Double
-        get() = getDouble(KEY_LAST, Double.NaN)
-        set(v) = putDouble(KEY_LAST, v)
+        get() = getDouble(lk(KEY_LAST), Double.NaN)
+        set(v) = putDouble(lk(KEY_LAST), v)
 
     var lastSeenAt: Long
-        get() = sp.getLong(KEY_SEEN, 0L)
-        set(v) = sp.edit().putLong(KEY_SEEN, v).apply()
+        get() = sp.getLong(lk(KEY_SEEN), 0L)
+        set(v) = sp.edit().putLong(lk(KEY_SEEN), v).apply()
 
     /** What the watcher saw last time (for checking that it reads the right number). */
     var lastCandidates: String
@@ -125,16 +149,16 @@ class Prefs(context: Context) {
 
     var dayState: com.tradeguard.app.guard.DayGuard.State
         get() = com.tradeguard.app.guard.DayGuard.State(
-            dayStart = sp.getLong("dg_start", 0L),
-            baseline = getDouble("dg_base", Double.NaN),
-            lockUntil = sp.getLong("dg_until", 0L),
-            reason = sp.getString("dg_reason", "") ?: "",
-            lossStreak = sp.getInt("dg_streak", 0),
+            dayStart = sp.getLong(lk("dg_start"), 0L),
+            baseline = getDouble(lk("dg_base"), Double.NaN),
+            lockUntil = sp.getLong(lk("dg_until"), 0L),
+            reason = sp.getString(lk("dg_reason"), "") ?: "",
+            lossStreak = sp.getInt(lk("dg_streak"), 0),
         )
         set(v) {
-            sp.edit().putLong("dg_start", v.dayStart).putLong("dg_until", v.lockUntil)
-                .putString("dg_reason", v.reason).putInt("dg_streak", v.lossStreak).apply()
-            putDouble("dg_base", v.baseline)
+            sp.edit().putLong(lk("dg_start"), v.dayStart).putLong(lk("dg_until"), v.lockUntil)
+                .putString(lk("dg_reason"), v.reason).putInt(lk("dg_streak"), v.lossStreak).apply()
+            putDouble(lk("dg_base"), v.baseline)
         }
 
     /** The lock that is on now (the one that ends last), or null. reason: tp, sl, goal, streak. */
@@ -163,7 +187,23 @@ class Prefs(context: Context) {
             if (d.reason == com.tradeguard.app.guard.DayGuard.GOAL) dayState = d.copy(lockUntil = 0L, reason = "")
             val h = hourState
             if (h.lockUntil > 0) hourState = h.copy(lockUntil = 0L, reason = "")
-            sp.edit().putBoolean("rules_v3", true).putBoolean("unlock_notified", true).apply()
+            sp.edit().putBoolean("rules_v3", true).putBoolean(lk("unlock_notified"), true).apply()
+        }
+        // v5 (Sameh, 2026-12-09): separate LIVE and DEMO records. Everything recorded so far was on the
+        // demo account, so it moves to the demo records and LIVE starts from zero.
+        if (!sp.getBoolean("rules_v5", false)) {
+            val e = sp.edit()
+            for ((k, v) in sp.all) {
+                if (k !in LEDGER_KEYS) continue
+                when (v) {
+                    is String -> e.putString("demo_$k", v)
+                    is Long -> e.putLong("demo_$k", v)
+                    is Int -> e.putInt("demo_$k", v)
+                    is Boolean -> e.putBoolean("demo_$k", v)
+                }
+                e.remove(k)
+            }
+            e.putBoolean("rules_v5", true).apply()
         }
         // v4: max stake 2% of the balance.
         if (!sp.getBoolean("rules_v4", false)) {
@@ -206,17 +246,17 @@ class Prefs(context: Context) {
 
     /** Wall-clock time of the last trade press, and its length, to know when no trade is open. */
     var lastTradeAt: Long
-        get() = sp.getLong("last_trade_at", 0L)
-        set(v) = sp.edit().putLong("last_trade_at", v).apply()
+        get() = sp.getLong(lk("last_trade_at"), 0L)
+        set(v) = sp.edit().putLong(lk("last_trade_at"), v).apply()
 
     var lastTradeLenSec: Int
-        get() = sp.getInt("last_trade_len", 0)
-        set(v) = sp.edit().putInt("last_trade_len", v).apply()
+        get() = sp.getInt(lk("last_trade_len"), 0)
+        set(v) = sp.edit().putInt(lk("last_trade_len"), v).apply()
 
     /** Stakes of trades still open, see OpenStakes. */
     var openStakes: String
-        get() = sp.getString("open_stakes", "") ?: ""
-        set(v) = sp.edit().putString("open_stakes", v).apply()
+        get() = sp.getString(lk("open_stakes"), "") ?: ""
+        set(v) = sp.edit().putString(lk("open_stakes"), v).apply()
 
     /** Balance with the stakes of still-open trades counted back in (what the hour is judged on). */
     val effectiveBalance: Double
@@ -224,8 +264,8 @@ class Prefs(context: Context) {
 
     /** Balance readings of the last 2 days for the chart: "ms:value;ms:value". */
     var balancePoints: String
-        get() = sp.getString("balance_points", "") ?: ""
-        set(v) = sp.edit().putString("balance_points", v).apply()
+        get() = sp.getString(lk("balance_points"), "") ?: ""
+        set(v) = sp.edit().putString(lk("balance_points"), v).apply()
 
     fun addBalancePoint(ms: Long, v: Double) {
         val list = parsePoints(balancePoints)
@@ -237,8 +277,8 @@ class Prefs(context: Context) {
 
     /** Every trade, see TradeLog. */
     var tradeLog: String
-        get() = sp.getString("trade_log", "") ?: ""
-        set(v) = sp.edit().putString("trade_log", v).apply()
+        get() = sp.getString(lk("trade_log"), "") ?: ""
+        set(v) = sp.edit().putString(lk("trade_log"), v).apply()
 
     /** "ar" or "en". */
     var language: String
@@ -256,25 +296,25 @@ class Prefs(context: Context) {
 
     /** Every hour of the last days, see HourLog. */
     var hourLog: String
-        get() = sp.getString("hour_log", "") ?: ""
-        set(v) = sp.edit().putString("hour_log", v).apply()
+        get() = sp.getString(lk("hour_log"), "") ?: ""
+        set(v) = sp.edit().putString(lk("hour_log"), v).apply()
 
     /** The "unlocked" notification for the current lock was sent. */
     var unlockNotified: Boolean
-        get() = sp.getBoolean("unlock_notified", true)
-        set(v) = sp.edit().putBoolean("unlock_notified", v).apply()
+        get() = sp.getBoolean(lk("unlock_notified"), true)
+        set(v) = sp.edit().putBoolean(lk("unlock_notified"), v).apply()
 
     var hourState: com.tradeguard.app.guard.HourGuard.State
         get() = com.tradeguard.app.guard.HourGuard.State(
-            hourStart = sp.getLong("hg_start", 0L),
-            baseline = getDouble("hg_base", Double.NaN),
-            lockUntil = sp.getLong("hg_until", 0L),
-            reason = sp.getString("hg_reason", "") ?: "",
+            hourStart = sp.getLong(lk("hg_start"), 0L),
+            baseline = getDouble(lk("hg_base"), Double.NaN),
+            lockUntil = sp.getLong(lk("hg_until"), 0L),
+            reason = sp.getString(lk("hg_reason"), "") ?: "",
         )
         set(v) {
-            sp.edit().putLong("hg_start", v.hourStart).putLong("hg_until", v.lockUntil)
-                .putString("hg_reason", v.reason).apply()
-            putDouble("hg_base", v.baseline)
+            sp.edit().putLong(lk("hg_start"), v.hourStart).putLong(lk("hg_until"), v.lockUntil)
+                .putString(lk("hg_reason"), v.reason).apply()
+            putDouble(lk("hg_base"), v.baseline)
         }
 
     private fun getDouble(k: String, def: Double): Double =
@@ -300,6 +340,11 @@ class Prefs(context: Context) {
         private const val KEY_WATCHED = "watched_packages"
         private const val KEY_RECENT = "recent_apps"
         private const val KEY_DIAG = "last_diagnostics"
+        const val LIVE = "live"
+        const val DEMO = "demo"
+        private val LEDGER_KEYS = setOf("dg_start", "dg_base", "dg_until", "dg_reason", "dg_streak", "hg_start", "hg_base",
+            "hg_until", "hg_reason", "open_stakes", "balance_points", "trade_log", "hour_log", "unlock_notified",
+            "last_trade_at", "last_trade_len", KEY_LAST, KEY_SEEN)
         const val DEFAULT_KEYWORDS = "quotex,qxbroker,market-qx"
     }
 }

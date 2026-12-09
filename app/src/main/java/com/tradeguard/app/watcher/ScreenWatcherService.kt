@@ -66,6 +66,7 @@ class ScreenWatcherService : AccessibilityService() {
     private var lastBalanceAt = 0L
     private var pollTick = 0
     private val pollRunnable = Runnable { poll() }
+    private var demoSwitchUntil = 0L     // live lock: full glass off for a moment so he can switch to demo (Buy/Sell stay covered)
     private var leaveUntil = 0L          // after "Leave": no lock glass for a moment, so it can never trap the phone
     private val homeApps: Set<String> by lazy {
         try {
@@ -268,6 +269,7 @@ class ScreenWatcherService : AccessibilityService() {
         quotexPkg = pkg
         lastQuotexAt = now
         lastSeen += " btn=${box != null} timer=${timer ?: "-"}"
+        detectAccount(prefs, scan, screenHeight)
         if (prefs.activeLock() != null) ensureTicking()
 
         if (box != null) buttons = Rect(box.left, box.top, box.right, box.bottom)
@@ -308,6 +310,24 @@ class ScreenWatcherService : AccessibilityService() {
         if (picked == null) { balanceNode = null; return }
         balanceNode = scan.candidates.indexOfFirst { it === picked }.takeIf { it >= 0 }?.let { scan.candNodes[it] }
         onBalanceReading(prefs, picked.value, now)
+    }
+
+    /**
+     * Demo or live, from the label next to the balance at the top of Quotex. The visible label
+     * nearest the balance wins. No label = LIVE (strict rules, no unlock): the safe side.
+     */
+    private fun detectAccount(prefs: Prefs, scan: Scan, screenHeight: Int) {
+        val top = (screenHeight * 0.3).toInt()
+        val bal = BalanceParser.pickBalance(scan.candidates, screenHeight, prefs.topRegionFraction)
+        val near = scan.accountLabels.filter { it.second.top in 0..top }
+            .minByOrNull { l -> if (bal == null) l.second.top else kotlin.math.abs(l.second.top - bal.top) + kotlin.math.abs(l.second.left - bal.left) / 2 }
+        val acc = if (near?.first == Prefs.DEMO) Prefs.DEMO else Prefs.LIVE
+        if (acc != prefs.currentAccount) {
+            prefs.currentAccount = acc
+            pendingValue = null; jumpValue = null
+            demoSwitchUntil = 0L
+            ensureTicking()
+        }
     }
 
     // Nodes found by the last full read. Between full reads only these few are refreshed
@@ -411,7 +431,8 @@ class ScreenWatcherService : AccessibilityService() {
                         val bal = if (prefs.lastBalance.isNaN()) "—" else money(prefs.lastBalance)
                         val ago = if (lastBalanceAt == 0L) "-" else "${(now - lastBalanceAt) / 1000}s"
                         val st = if (lock != null) L.t("مقفول", "LOCKED") else L.t("خسارات ${prefs.dayState.lossStreak}/${prefs.lossesInRow}", "losses ${prefs.dayState.lossStreak}/${prefs.lossesInRow}")
-                        overlay.showBadge("● " + L.t("الحارس يراقب", "Guard watching") + " · $bal ($ago) · $st", true, badgeY())
+                        val acc = if (prefs.isDemo) L.t("ديمو", "DEMO") else L.t("حقيقي", "LIVE")
+                        overlay.showBadge("● " + L.t("الحارس يراقب", "Guard watching") + " · $acc · $bal ($ago) · $st", true, badgeY())
                     }
                     candidate -> overlay.showBadge("○ " + L.t("الحارس: مش شايف كيوتكس", "Guard: no Quotex") + " · $lastSeen", false, badgeY())
                     else -> overlay.hideBadge()
@@ -523,7 +544,7 @@ class ScreenWatcherService : AccessibilityService() {
             day = d2
             if (dev is DayGuard.Event.Streak) {
                 prefs.unlockNotified = false
-                Notifier.show(this, L.t("خسرت ${dev.losses} صفقات ورا بعض", "${dev.losses} losses in a row"),
+                Notifier.show(this, (if (prefs.isDemo) L.t("ديمو: ", "Demo: ") else "") + L.t("خسرت ${dev.losses} صفقات ورا بعض", "${dev.losses} losses in a row"),
                     L.t("كيوتكس مقفول لحد الساعة ${clock(dev.until)}. ارتاح وارجع بعقل صافي.", "Quotex is locked until ${clock(dev.until)}. Take a break."))
                 ensureTicking()
             }
@@ -608,9 +629,11 @@ class ScreenWatcherService : AccessibilityService() {
             handler.postDelayed(tickRunnable, TICK_MS)
             return
         }
-        if (!locked && !prefs.unlockNotified && prefs.lastLockEnd in 1..now) {
-            prefs.unlockNotified = true
-            Notifier.show(this, L.t("انفتح القفل", "Unlocked"), L.t("بتقدر ترجع تتداول بانضباط.", "You can trade again, with discipline."))
+        for (lp in listOf(Prefs(this, Prefs.LIVE), Prefs(this, Prefs.DEMO))) {
+            if (lp.activeLock(now) == null && !lp.unlockNotified && lp.lastLockEnd in 1..now) {
+                lp.unlockNotified = true
+                Notifier.show(this, (if (lp.isDemo) L.t("ديمو: ", "Demo: ") else "") + L.t("انفتح القفل", "Unlocked"), L.t("بتقدر ترجع تتداول بانضباط.", "You can trade again, with discipline."))
+            }
         }
         val stakeRule = stakeRuleActive(prefs)
         val onQuotexNow = ARMED_GLASS && SystemClock.elapsedRealtime() - lastQuotexAt < 2_500L && buttons != null
@@ -624,7 +647,8 @@ class ScreenWatcherService : AccessibilityService() {
         writeGlassDiag(prefs, locked, front)
 
         // 1) Lock: full-screen glass, and if Quotex stays open anyway, send the user to the home screen.
-        if (locked && front) {
+        val switching = locked && !prefs.isDemo && SystemClock.elapsedRealtime() < demoSwitchUntil
+        if (locked && front && !switching) {
             val l = lock!!
             val left = (l.until - now) / 1000
             val title = when (l.reason) {
@@ -640,6 +664,11 @@ class ScreenWatcherService : AccessibilityService() {
                     "\n" + L.t("باقي", "Left") + " " + String.format(Locale.US, "%d:%02d:%02d", left / 3600, left / 60 % 60, left % 60),
                 titleColor = if (good) com.tradeguard.app.ui.Ui.GREEN else com.tradeguard.app.ui.Ui.RED,
                 onLeave = { leaveNow() },
+                extra = if (prefs.isDemo) listOf(L.t("فك القفل (ديمو)", "Unlock (demo)") to {
+                    Prefs(this, Prefs.DEMO).unlockDemo(); overlay.hideLock(); ensureTicking()
+                }) else listOf(L.t("روح عالديمو", "Switch to demo") to {
+                    demoSwitchUntil = SystemClock.elapsedRealtime() + DEMO_SWITCH_MS; lockFrontSince = 0L; overlay.hideLock(); ensureTicking()
+                }),
             )
             if (lockFrontSince == 0L) lockFrontSince = now
             if (now - lockFrontSince > KICK_AFTER_MS) {
@@ -657,7 +686,10 @@ class ScreenWatcherService : AccessibilityService() {
 
         // 2) Buy/Sell glass: a trade is running, or the stake is above the limit.
         val over = stakeRule && stakeValue > maxStakeNow(prefs) + 0.004
-        if (!locked && front && pressActive) {
+        if (switching && front) {
+            val sec = (demoSwitchUntil - SystemClock.elapsedRealtime() + 999) / 1000
+            overlay.showPress(pressArea(), L.t("الحقيقي مقفول · بدّل للديمو ($sec ث)", "Live is locked · switch to demo ($sec s)"))
+        } else if (!locked && front && pressActive) {
             val sec = (pressLeft + 999) / 1000
             overlay.showPress(pressArea(), if (waitResult) L.t("استنى النتيجة", "Waiting for the result") else L.t("استنى $sec ث", "Wait $sec s"))
         } else if (!locked && front && over) {
@@ -832,6 +864,7 @@ class ScreenWatcherService : AccessibilityService() {
         val candidates = ArrayList<BalanceParser.Candidate>()
         val textNodes = ArrayList<AccessibilityNodeInfo>()   // same order as texts
         val candNodes = ArrayList<AccessibilityNodeInfo>()   // same order as candidates
+        val accountLabels = ArrayList<Pair<String, Rect>>()   // visible "Demo" / "Live" words: account kind + place
         fun mentionsKeyword(keywords: List<String>) =
             texts.any { t -> keywords.any { t.text.lowercase().contains(it) } }
     }
@@ -847,6 +880,7 @@ class ScreenWatcherService : AccessibilityService() {
             val s = text.toString().trim()
             scan.texts.add(TradeScreen.Item(s, rect.left, rect.top, rect.right, rect.bottom))
             scan.textNodes.add(node)
+            TradeScreen.accountKind(s)?.let { kind -> if (node.isVisibleToUser) scan.accountLabels.add(kind to Rect(rect)) }
             val money = BalanceParser.parseMoney(s)
             val plain = if (money == null) BalanceParser.parsePlain(s) else null
             val value = money ?: plain ?: continue
@@ -874,6 +908,7 @@ class ScreenWatcherService : AccessibilityService() {
         private const val PAGE_FRESH_MS = 4000L
         private const val ACTIVE_CHECK_MS = 2000L
         private const val KICK_AFTER_MS = 3000L
+        private const val DEMO_SWITCH_MS = 30_000L
         private const val ARMED_GLASS = false
         /** Wait this long after a trade should have closed before trusting the balance. */
         private const val SETTLE_GRACE_MS = 4000L

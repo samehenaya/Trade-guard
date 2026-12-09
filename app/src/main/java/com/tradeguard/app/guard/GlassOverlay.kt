@@ -93,8 +93,14 @@ class GlassOverlay(private val service: AccessibilityService) {
     }
 
     /** Full-screen glass for the hourly stop. [onLeave] only goes to the home screen. */
-    fun showLock(title: String, body: String, titleColor: Int, onLeave: () -> Unit) {
+    private var lockKey = ""
+
+    /** [extra]: more buttons under Leave (label to action), e.g. "Unlock (demo)". */
+    fun showLock(title: String, body: String, titleColor: Int, onLeave: () -> Unit, extra: List<Pair<String, () -> Unit>> = emptyList()) {
+        val key = extra.joinToString("|") { it.first }
+        if (lockView != null && key != lockKey) hideLock()
         if (lockView == null) {
+            lockKey = key
             val c = service
             val root = FrameLayout(c).apply {
                 setBackgroundColor(Ui.SCRIM)
@@ -121,6 +127,9 @@ class GlassOverlay(private val service: AccessibilityService) {
             card.addView(t)
             card.addView(b)
             card.addView(Ui.action(c, L.t("اطلع لبرا", "Leave"), Ui.PRIMARY) { onLeave() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_4) })
+            for ((label, act) in extra) {
+                card.addView(Ui.outline(c, label) { act() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
+            }
             root.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply {
                 val m = dp(c, Tokens.SPACE_6); leftMargin = m; rightMargin = m
             })

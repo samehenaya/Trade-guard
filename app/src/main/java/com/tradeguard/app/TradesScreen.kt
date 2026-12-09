@@ -19,7 +19,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 /** Trades screen: today's summary and a card for every recorded trade (newest first). */
-class TradesScreen(private val c: Context) {
+class TradesScreen(private val c: Context, private val ledger: String = Prefs.LIVE) {
 
     val view = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
     private var shown = "\u0000"
@@ -28,7 +28,7 @@ class TradesScreen(private val c: Context) {
     private val timeFmt = DateTimeFormatter.ofPattern("h:mm:ss a", Locale.ENGLISH)
 
     fun refresh() {
-        val log = Prefs(c).tradeLog
+        val log = Prefs(c, ledger).tradeLog
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val key = log + "#" + today + "#" + filter

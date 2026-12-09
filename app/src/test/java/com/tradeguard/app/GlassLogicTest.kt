@@ -88,6 +88,18 @@ class GlassLogicTest {
         assertEquals(5, TradeScreen.findTimerSeconds(items.filter { it.text != "Timer" }, h, b))
     }
 
+    @Test fun readsAccountKind() {
+        assertEquals("demo", TradeScreen.accountKind("Demo account"))
+        assertEquals("demo", TradeScreen.accountKind("DEMO"))
+        assertEquals("demo", TradeScreen.accountKind("QT Demo"))
+        assertEquals("live", TradeScreen.accountKind("Live account"))
+        assertEquals("live", TradeScreen.accountKind("QT Real"))
+        assertNull(TradeScreen.accountKind("Live trading | Quotex"))
+        assertNull(TradeScreen.accountKind("Delivery"))
+        assertNull(TradeScreen.accountKind("demonstration of the long text here"))
+        assertNull(TradeScreen.accountKind("$145.67"))
+    }
+
     @Test fun chromeNewTabIsNotQuotex() {
         val h = 2400
         val words = TradeScreen.words(TradeScreen.DEFAULT_BUTTON_WORDS)

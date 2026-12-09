@@ -25,7 +25,7 @@ import kotlin.math.abs
  *  Month = one bar per day for the last 30 days.
  * Only how things look changed here; the numbers come from the same trade log as before.
  */
-class HomeStats(private val c: Context) {
+class HomeStats(private val c: Context, private val ledger: String = Prefs.LIVE) {
 
     val view = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
     private var range = 0          // 0 day, 1 week, 2 month
@@ -33,7 +33,7 @@ class HomeStats(private val c: Context) {
     private val dayFmt = DateTimeFormatter.ofPattern("d/M", Locale.ENGLISH)
 
     fun refresh() {
-        val log = Prefs(c).tradeLog
+        val log = Prefs(c, ledger).tradeLog
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val key = "$log#$today#$range#${L.ar}"

@@ -51,6 +51,7 @@ class MainActivity : Activity() {
         HOME("الرئيسية", "Home", R.drawable.ic_home),
         TRADES("الصفقات", "Trades", R.drawable.ic_list),
         STATS("الإحصائيات", "Statistics", R.drawable.ic_stats),
+        DEMO("الديمو", "Demo", R.drawable.ic_wallet),
         SETTINGS("الضبط", "Setup", R.drawable.ic_tune);
         val title get() = L.t(ar, en)
     }
@@ -118,8 +119,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        prefs = Prefs(this)
-        prefs.migrateRules()
+        Prefs(this).migrateRules()
+        // Home, Trades and Statistics are the LIVE account only. Demo has its own page.
+        prefs = Prefs(this, Prefs.LIVE)
         L.load(this)
         Ui.load(this)
         Notifier.ensureChannel(this)
@@ -153,6 +155,7 @@ class MainActivity : Activity() {
         trades = TradesScreen(c)
         pages[Screen.TRADES] = page().apply { addView(trades.view) }
         pages[Screen.SETTINGS] = settingsPage()
+        pages[Screen.DEMO] = demoPage()
         for (p in pages.values) pageHolder.addView(p, FrameLayout.LayoutParams(-1, -2))
 
         setContentView(root)
@@ -328,6 +331,55 @@ class MainActivity : Activity() {
         layoutDirection = L.dir
         val p = dp(this@MainActivity, Tokens.SPACE_4)
         setPadding(p, 0, p, dp(this@MainActivity, Tokens.SPACE_8))
+    }
+
+    // ================= Demo =================
+
+    private lateinit var demoTitle: TextView
+    private lateinit var demoText: TextView
+    private lateinit var demoUnlock: TextView
+    private lateinit var demoStats: HomeStats
+    private lateinit var demoMore: StatsScreen
+
+    /** Demo account: same rules, its own records, and an Unlock button (live has none). */
+    private fun demoPage(): LinearLayout {
+        val c = this
+        val col = page()
+        val card = Ui.card(c)
+        demoTitle = Ui.text(c, "", Ui.T.TITLE_SM, bold = true).startIcon(R.drawable.ic_wallet, Ui.MUTED, Tokens.ICON_MD)
+        card.addView(demoTitle)
+        demoText = Ui.para(c, "").apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) }
+        card.addView(demoText)
+        demoUnlock = Ui.action(c, L.t("فك قفل الديمو", "Unlock demo"), Ui.PRIMARY) {
+            Prefs(c, Prefs.DEMO).unlockDemo(); toast(L.t("انفتح قفل الديمو", "Demo unlocked")); refreshDemo()
+        }
+        card.addView(demoUnlock, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_4) })
+        card.addView(Ui.text(c, L.t("الحساب الحقيقي ما إله فك قفل.", "The live account has no unlock."), Ui.T.CAPTION, Ui.TEXT3).apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) })
+        col.addView(card)
+        demoStats = HomeStats(c, Prefs.DEMO)
+        col.addView(demoStats.view)
+        demoMore = StatsScreen(c, Prefs.DEMO)
+        col.addView(demoMore.view)
+        return col
+    }
+
+    private fun refreshDemo() {
+        val d = Prefs(this, Prefs.DEMO)
+        val now = System.currentTimeMillis()
+        val lock = d.activeLock(now)
+        val onDemo = Prefs(this).currentAccount == Prefs.DEMO
+        demoTitle.text = if (lock != null) L.t("الديمو مقفول", "Demo is locked") else L.t("حساب الديمو", "Demo account")
+        demoTitle.setTextColor(if (lock != null) Ui.RED else Ui.TEXT)
+        val bal = if (d.lastBalance.isNaN()) "—" else String.format(Locale.US, "%.2f$", d.lastBalance)
+        demoText.text = buildString {
+            append(L.t("كيوتكس هلأ على: ", "Quotex now on: ")).append(if (onDemo) L.t("ديمو", "Demo") else L.t("حقيقي", "Live")).append('\n')
+            append(L.t("رصيد الديمو: ", "Demo balance: ")).append(bal).append('\n')
+            append(L.t("خسارات ورا بعض: ", "Losses in a row: ")).append(d.dayState.lossStreak).append(" / ").append(prefs.lossesInRow)
+            if (lock != null) append('\n').append(L.t("مقفول لحد ", "Locked until ")).append(L.clock(lock.until))
+        }
+        demoUnlock.visibility = if (lock != null || d.dayState.lossStreak > 0) View.VISIBLE else View.GONE
+        demoStats.refresh()
+        demoMore.refresh()
     }
 
     // ================= Home =================
@@ -666,6 +718,7 @@ class MainActivity : Activity() {
             Screen.STATS -> stats.refresh()
             Screen.TRADES -> trades.refresh()
             Screen.SETTINGS -> refreshSettings(on)
+            Screen.DEMO -> refreshDemo()
         }
     }
 
