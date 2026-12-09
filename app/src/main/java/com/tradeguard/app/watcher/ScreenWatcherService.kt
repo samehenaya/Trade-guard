@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.tradeguard.app.core.Prefs
 import com.tradeguard.app.guard.GlassOverlay
 import com.tradeguard.app.guard.HourGuard
@@ -53,6 +54,8 @@ class ScreenWatcherService : AccessibilityService() {
     private var ticking = false
     private var quotexPageAt = 0L     // elapsedRealtime of the last browser scan that showed Quotex
     private var quotexPagePkg: String? = null
+    private var lastActiveCheckAt = 0L
+    private var lastActiveResult = false
     private val tickRunnable = Runnable { tick() }
 
     override fun onServiceConnected() {
@@ -162,7 +165,7 @@ class ScreenWatcherService : AccessibilityService() {
             // One-time probe of a newly opened app: does it show "Quotex" on screen?
             if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || pkg in probed) return
             probed.add(pkg)
-            val root = rootInActiveWindow ?: return
+            val root = appRoot() ?: return
             if (root.packageName?.toString() != pkg) return
             if (!treeMentions(root, keywords)) return
             prefs.watchedPackages = prefs.watchedPackages + pkg
@@ -172,7 +175,7 @@ class ScreenWatcherService : AccessibilityService() {
         if (now - lastScanAt < SCAN_INTERVAL_MS) return
         lastScanAt = now
 
-        val root = rootInActiveWindow ?: return
+        val root = appRoot() ?: return
         if (root.packageName?.toString() != pkg) return
 
         val scan = Scan()
@@ -401,12 +404,37 @@ class ScreenWatcherService : AccessibilityService() {
         handler.postDelayed(tickRunnable, TICK_MS)
     }
 
+    /** Root of the app window under our glass: never our own overlay windows. */
+    private fun appRoot(): AccessibilityNodeInfo? {
+        try {
+            val ws = windows
+            val app = ws.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive }
+                ?: ws.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            app?.root?.let { return it }
+        } catch (e: Exception) { }
+        return try { rootInActiveWindow } catch (e: Exception) { null }
+    }
+
     private fun quotexInFront(prefs: Prefs): Boolean {
-        val pkg = try { rootInActiveWindow?.packageName?.toString() } catch (e: Exception) { null } ?: return false
+        val root = appRoot() ?: return overlay.lockShowing
+        val pkg = root.packageName?.toString() ?: return overlay.lockShowing
         if (pkg == packageName) return false
         if (isBrowser(pkg)) {
-            // Only while the browser shows the Quotex page (the chart moves, so scans keep coming).
-            return pkg == quotexPagePkg && quotexPageAt > 0 && SystemClock.elapsedRealtime() - quotexPageAt < PAGE_FRESH_MS
+            val now = SystemClock.elapsedRealtime()
+            if (pkg == quotexPagePkg && quotexPageAt > 0 && now - quotexPageAt < PAGE_FRESH_MS) return true
+            // Chrome does not always send events (a still page, or our glass on top), so look ourselves.
+            if (now - lastActiveCheckAt < ACTIVE_CHECK_MS) return lastActiveResult && pkg == quotexPagePkg
+            lastActiveCheckAt = now
+            val scan = Scan()
+            collect(root, scan, 0)
+            val h = resources.displayMetrics.heightPixels
+            val box = TradeScreen.findButtons(scan.texts, h, TradeScreen.words(prefs.buttonWords))
+            val isQuotex = scan.mentionsKeyword(prefs.keywords) || (box != null && TradeScreen.findTimerSeconds(scan.texts, h, box) != null)
+            lastActiveResult = isQuotex
+            quotexPagePkg = pkg
+            quotexPageAt = if (isQuotex) now else 0L
+            if (isQuotex && box != null) buttons = Rect(box.left, box.top, box.right, box.bottom)
+            return isQuotex
         }
         return pkg == quotexPkg || pkg in prefs.watchedPackages
     }
@@ -457,6 +485,7 @@ class ScreenWatcherService : AccessibilityService() {
         private const val SCAN_INTERVAL_MS = 700L
         private const val TICK_MS = 250L
         private const val PAGE_FRESH_MS = 4000L
+        private const val ACTIVE_CHECK_MS = 800L
         /** Wait this long after a trade should have closed before trusting the balance. */
         private const val SETTLE_GRACE_MS = 4000L
         /** After a trade's time, wait this long for Quotex to pay before counting the stake as lost. */
