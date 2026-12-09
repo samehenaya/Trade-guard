@@ -115,3 +115,16 @@ See the end of `binance_extraction.md`. In short: values come from published ext
 (binance.com was blocked from this workspace), IBM Plex stands in for Binance's own font,
 and several component details were not found and follow the brief.
 Light-theme green #0ECB81 on white is low contrast for small text; no light variant was found.
+
+## UI/UX pass (v0.5.41)
+
+- Phone type scale: body 15, captions 13, micro 12, numbers 17/28/40. No hard-coded sizes left in app screens.
+- Home: status hero (shield/lock badge, state, last balance read), today % or lock countdown with a time-left bar,
+  balance / day start / max stake strip, losing-streak dots, then Today and the performance chart, then a tappable rules card.
+- Chart (`ui/Charts.kt` PerfChart): Day = running profit line with a dot per trade; Week/Month = daily bars.
+  Touch and drag to read values (haptic tick).
+- Trades: summary strip, All / Won / Lost filter, rows with buy/sell badge, day headers with the day's net.
+- Statistics: all-time strip, win-rate bar per pair, previous days.
+- Setup: hints under each rule, Tools card (glass test, overlay permission, glass check).
+- Bottom nav: active tab on a soft yellow pill; new line icons: shield, trend up/down, wallet, coins, info.
+- Undo: `git revert` the UI/UX pass commit.
