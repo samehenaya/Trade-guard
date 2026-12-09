@@ -554,7 +554,7 @@ class ScreenWatcherService : AccessibilityService() {
             Notifier.show(this, L.t("انفتح القفل", "Unlocked"), L.t("بتقدر ترجع تتداول بانضباط.", "You can trade again, with discipline."))
         }
         val stakeRule = stakeRuleActive(prefs)
-        val onQuotexNow = SystemClock.elapsedRealtime() - lastQuotexAt < 2_500L && buttons != null
+        val onQuotexNow = ARMED_GLASS && SystemClock.elapsedRealtime() - lastQuotexAt < 2_500L && buttons != null
         if (!locked && !pressActive && !stakeRule && !onQuotexNow) {
             overlay.hideAll()
             lockFrontSince = 0L
@@ -612,8 +612,8 @@ class ScreenWatcherService : AccessibilityService() {
             overlay.showPlus(Rect(pr.left - pad, pr.top - pad, pr.right + pad, pr.bottom + pad))
         } else overlay.hidePlus()
 
-        // 4) Armed glass: no trade running, Buy/Sell free. Takes the tap and passes on ONE.
-        if (!locked && front && !pressActive && !over && !forwarding && buttons != null) overlay.showArmed(pressArea()) { x, y -> forwardTap(x, y) }
+        // 4) Armed glass (pass on ONE tap) is OFF: Sameh found it slow (2026-12-09). The glass comes after the press.
+        if (ARMED_GLASS && !locked && front && !pressActive && !over && !forwarding && buttons != null) overlay.showArmed(pressArea()) { x, y -> forwardTap(x, y) }
         else overlay.hideArmed()
         overlay.hideBanner()
 
@@ -787,6 +787,7 @@ class ScreenWatcherService : AccessibilityService() {
         private const val PAGE_FRESH_MS = 4000L
         private const val ACTIVE_CHECK_MS = 800L
         private const val KICK_AFTER_MS = 3000L
+        private const val ARMED_GLASS = false
         /** Wait this long after a trade should have closed before trusting the balance. */
         private const val SETTLE_GRACE_MS = 4000L
         /** After a trade's time, wait this long for Quotex to pay before counting the stake as lost. */

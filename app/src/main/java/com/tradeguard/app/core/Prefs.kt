@@ -120,7 +120,7 @@ class Prefs(context: Context) {
 
     /** Biggest stake, in percent of the balance. 0 = off. */
     var maxStakePct: Double
-        get() = getDouble("max_stake_pct", 5.0)
+        get() = getDouble("max_stake_pct", 2.0)
         set(v) = putDouble("max_stake_pct", v.coerceIn(0.0, 100.0))
 
     var dayState: com.tradeguard.app.guard.DayGuard.State
@@ -164,6 +164,11 @@ class Prefs(context: Context) {
             val h = hourState
             if (h.lockUntil > 0) hourState = h.copy(lockUntil = 0L, reason = "")
             sp.edit().putBoolean("rules_v3", true).putBoolean("unlock_notified", true).apply()
+        }
+        // v4: max stake 2% of the balance.
+        if (!sp.getBoolean("rules_v4", false)) {
+            putDouble("max_stake_pct", 2.0)
+            sp.edit().putBoolean("rules_v4", true).apply()
         }
     }
 
