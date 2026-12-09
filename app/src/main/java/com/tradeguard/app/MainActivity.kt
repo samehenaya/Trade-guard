@@ -193,10 +193,11 @@ class MainActivity : Activity() {
         gravity = Gravity.CENTER_VERTICAL
         setBackgroundColor(Ui.BAR)
         minimumHeight = dp(c, Tokens.APPBAR_H_PHONE)
-        setPadding(dp(c, Tokens.SPACE_2), 0, dp(c, Tokens.SPACE_2), 0)
-        val robot = Ui.robotLogo(c)
-        logo = robot
-        addView(robot, LinearLayout.LayoutParams(dp(c, Tokens.LOGO_BOX), dp(c, Tokens.LOGO_BOX)).apply { marginStart = dp(c, Tokens.SPACE_2); marginEnd = dp(c, Tokens.SPACE_3) })
+        // Same side margins as the cards and the Live/Demo toggle, so everything lines up.
+        setPadding(dp(c, Tokens.SPACE_4), 0, dp(c, Tokens.SPACE_4), 0)
+        // Header mark: the guard's shield (Sameh, 2026-12-09); the robot moved into the Home card.
+        val shield = Ui.iconBadge(c, R.drawable.ic_shield, Ui.PRIMARY, Ui.PRIMARY_SOFT, Tokens.LOGO_BOX)
+        addView(shield, LinearLayout.LayoutParams(dp(c, Tokens.LOGO_BOX), dp(c, Tokens.LOGO_BOX)).apply { marginEnd = dp(c, Tokens.SPACE_3) })
         barTitle = Ui.text(c, "", Ui.T.TITLE_SM, bold = true)
         addView(barTitle, LinearLayout.LayoutParams(0, -2, 1f))
         val chip = row().apply {
@@ -362,6 +363,43 @@ class MainActivity : Activity() {
 
     // ================= Live / Demo =================
 
+    // Swipe left / right anywhere switches Live <-> Demo. Not when the finger starts on a chart
+    // (charts use horizontal drags to read values) and only for a clear, quick horizontal swipe.
+    private var swX = 0f; private var swY = 0f; private var swT = 0L; private var swBlocked = false
+
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                swX = e.rawX; swY = e.rawY; swT = e.eventTime
+                swBlocked = touchesChart(window.decorView, e.rawX.toInt(), e.rawY.toInt())
+            }
+            android.view.MotionEvent.ACTION_UP -> if (!swBlocked) {
+                val dx = e.rawX - swX; val dy = e.rawY - swY
+                if (kotlin.math.abs(dx) > dp(this, 90) && kotlin.math.abs(dx) > 2.5f * kotlin.math.abs(dy) && e.eventTime - swT < 700) {
+                    val rtl = L.dir == View.LAYOUT_DIRECTION_RTL
+                    // The toggle shows Live first: swiping toward the second tab opens Demo.
+                    val target = if ((dx < 0) != rtl) Prefs.DEMO else Prefs.LIVE
+                    if (target != prefs.account) {
+                        val cancel = android.view.MotionEvent.obtain(e).apply { action = android.view.MotionEvent.ACTION_CANCEL }
+                        super.dispatchTouchEvent(cancel); cancel.recycle()
+                        setView(target)
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchTouchEvent(e)
+    }
+
+    private fun touchesChart(v: View, x: Int, y: Int): Boolean {
+        if (v.visibility != View.VISIBLE) return false
+        val r = android.graphics.Rect(); v.getGlobalVisibleRect(r)
+        if (!r.contains(x, y)) return false
+        if (v is com.tradeguard.app.ui.PerfChart || v is LineChart) return true
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) if (touchesChart(v.getChildAt(i), x, y)) return true
+        return false
+    }
+
     private lateinit var pageHolder: FrameLayout
     private lateinit var demoUnlock: TextView
 
@@ -433,6 +471,9 @@ class MainActivity : Activity() {
                 setOnClickListener { if (!on) { Ui.tick(this); setView(acc) } }
             }
             val fg = if (!on) Ui.MUTED else Ui.onAccent(col)
+            cell.addView(ImageView(this).apply {
+                setImageDrawable(Ui.icon(this@MainActivity, if (acc == Prefs.DEMO) R.drawable.ic_coins else R.drawable.ic_wallet, fg, Tokens.ICON_SM))
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(this@MainActivity, Tokens.SPACE_2) })
             cell.addView(Ui.text(this, label, Ui.T.BODY_SM, fg, weight = if (on) 700 else 500))
             // The account Quotex shows now = the one the guard applies: say it in words.
             if (acc == watching) cell.addView(Ui.text(this, L.t("مفتوح بكيوتكس", "on Quotex"), Ui.T.MICRO, fg, weight = 500).apply {
@@ -470,7 +511,7 @@ class MainActivity : Activity() {
         heroCard = Ui.card(c)
         // Status: what the guard is doing right now.
         val status = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        statusIcon = Ui.iconBadge(c, R.drawable.ic_shield, Ui.GREEN, Ui.UP_SOFT)
+        statusIcon = Ui.iconBadge(c, R.drawable.ic_robot, Ui.LOGO, Ui.UP_SOFT)
         status.addView(statusIcon)
         val st = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPaddingRelative(dp(c, Tokens.SPACE_3), 0, dp(c, Tokens.SPACE_2), 0) }
         statusTitle = Ui.text(c, "", Ui.T.TITLE_SM, bold = true)
@@ -639,7 +680,7 @@ class MainActivity : Activity() {
             lockBadge.startIcon(R.drawable.ic_lock_open, Ui.GREEN, Tokens.ICON_SM, Tokens.SPACE_1)
             heroCard.background = Ui.rounded(this, Ui.HERO, Tokens.RADIUS_XL, if (Ui.dark) Ui.STROKE else Ui.HERO)
             if (alive) {
-                Ui.setIconBadge(statusIcon, R.drawable.ic_shield, Ui.GREEN, Ui.UP_SOFT)
+                Ui.setIconBadge(statusIcon, R.drawable.ic_robot, Ui.LOGO, Ui.soft(Ui.LOGO, 0x2E))
                 statusTitle.text = L.t("الحارس عم يراقب", "Guard is watching")
                 val age = (now - prefs.lastSeenAt) / 1000
                 statusSub.text = if (last.isNaN() || prefs.lastSeenAt <= 0L) L.t("افتح كيوتكس ليقرا الرصيد", "Open Quotex so it can read the balance")
