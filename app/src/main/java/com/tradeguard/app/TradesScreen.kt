@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import com.tradeguard.app.core.Prefs
 import com.tradeguard.app.guard.TradeLog
 import com.tradeguard.app.ui.L
+import com.tradeguard.app.ui.Tokens
 import com.tradeguard.app.ui.Ui
 import com.tradeguard.app.ui.Ui.dp
 import com.tradeguard.app.watcher.ScreenWatcherService.Companion.money
@@ -43,12 +44,12 @@ class TradesScreen(private val c: Context) {
 
         // ---- Summary ----
         val sum = Ui.card(c, L.t("صفقات اليوم", "Today's trades"))
-        sum.addView(Ui.text(c, sign(net), 34f, color(net), bold = true))
-        sum.addView(Ui.text(c, L.t("صافي الربح من الصفقات المسكّرة", "Net result of closed trades"), 13f, Ui.MUTED))
+        sum.addView(Ui.text(c, sign(net), Ui.T.DISPLAY, color(net), bold = true))
+        sum.addView(Ui.text(c, L.t("صافي الربح من الصفقات المسكّرة", "Net result of closed trades"), Ui.T.BODY_SM, Ui.MUTED))
         sum.addView(pairRow(stat(L.t("الصفقات", "Trades"), todays.size.toString()),
-            stat(L.t("نسبة الفوز", "Win rate"), if (done.isEmpty()) "—" else "${wins * 100 / done.size}%")).apply { setPadding(0, dp(c, 12), 0, 0) })
+            stat(L.t("نسبة الفوز", "Win rate"), if (done.isEmpty()) "—" else "${wins * 100 / done.size}%")).apply { setPadding(0, dp(c, Tokens.SPACE_3), 0, 0) })
         sum.addView(pairRow(stat(L.t("رابحة", "Won"), wins.toString(), Ui.GREEN),
-            stat(L.t("خاسرة", "Lost"), losses.toString(), Ui.RED)).apply { setPadding(0, dp(c, 8), 0, 0) })
+            stat(L.t("خاسرة", "Lost"), losses.toString(), Ui.RED)).apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) })
         val evens = done.count { it.status == "even" }
         val other = todays.size - wins - losses
         if (other > 0) {
@@ -59,8 +60,8 @@ class TradesScreen(private val c: Context) {
                 if (unknown > 0) L.t("$unknown مش معروفة (صفقتين مع بعض)", "$unknown unknown (two at once)") else null,
                 if (evens > 0) L.t("$evens تعادل", "$evens even") else null,
             )
-            sum.addView(Ui.text(c, L.t("والباقي: ", "Others: ") + parts.joinToString("، "), 12f, Ui.MUTED).apply {
-                setPadding(0, dp(c, 10), 0, 0)
+            sum.addView(Ui.text(c, L.t("والباقي: ", "Others: ") + parts.joinToString("، "), Ui.T.CAPTION, Ui.MUTED).apply {
+                setPadding(0, dp(c, Tokens.SPACE_3), 0, 0)
             })
         }
         view.addView(sum)
@@ -68,7 +69,7 @@ class TradesScreen(private val c: Context) {
         // ---- Table ----
         val table = Ui.card(c, L.t("كل الصفقات", "All trades"))
         if (all.isEmpty()) {
-            table.addView(Ui.text(c, L.t("لسا ما في صفقات. أول ما تضغط شراء أو بيع بكيوتكس بتنسجّل هون.", "No trades yet. Each Buy/Sell press on Quotex is recorded here."), 13f, Ui.MUTED))
+            table.addView(Ui.text(c, L.t("لسا ما في صفقات. أول ما تضغط شراء أو بيع بكيوتكس بتنسجّل هون.", "No trades yet. Each Buy/Sell press on Quotex is recorded here."), Ui.T.BODY_SM, Ui.MUTED))
         } else {
             table.addView(row(
                 listOf(L.t("الوقت", "Time"), L.t("الزوج", "Pair"), L.t("الاتجاه", "Side"), L.t("المدة", "Time"),
@@ -80,8 +81,8 @@ class TradesScreen(private val c: Context) {
                 val z = Instant.ofEpochMilli(t.openMs).atZone(zone)
                 if (z.toLocalDate() != lastDay) {
                     lastDay = z.toLocalDate()
-                    table.addView(Ui.text(c, if (lastDay == today) L.t("اليوم", "Today") else lastDay.toString(), 12f, Ui.BLUE, bold = true).apply {
-                        setPadding(0, dp(c, 10), 0, dp(c, 4))
+                    table.addView(Ui.text(c, if (lastDay == today) L.t("اليوم", "Today") else lastDay.toString(), Ui.T.CAPTION, Ui.MUTED, bold = true).apply {
+                        setPadding(0, dp(c, Tokens.SPACE_3), 0, dp(c, Tokens.SPACE_1))
                     })
                 }
                 val side = when (t.dir) { "BUY" -> L.t("شراء ▲", "Buy ▲"); "SELL" -> L.t("بيع ▼", "Sell ▼"); else -> "—" }
@@ -105,7 +106,7 @@ class TradesScreen(private val c: Context) {
         view.addView(Ui.text(c, L.t(
             "النتيجة = الرصيد بعد ما تسكّر الصفقة ناقص الرصيد قبلها. إذا فتحت صفقتين مع بعض، بتطلع \"?\".",
             "Result = balance after the trade closed minus balance before it. Two trades at once show \"?\".",
-        ), 12f, Ui.MUTED).apply { setPadding(dp(c, 4), dp(c, 12), dp(c, 4), 0) })
+        ), 12f, Ui.MUTED).apply { setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_3), dp(c, Tokens.SPACE_1), 0) })
     }
 
     private val weights = floatArrayOf(1.25f, 1.3f, 1.0f, 0.8f, 0.9f, 0.7f, 1.05f)
@@ -113,29 +114,30 @@ class TradesScreen(private val c: Context) {
     private fun row(cells: List<String>, header: Boolean = false, colors: Map<Int, Int> = emptyMap()) = LinearLayout(c).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(c, 7), 0, dp(c, 7))
-        if (header) background = Ui.rounded(c, Ui.FIELD, 6)
+        setPadding(0, dp(c, Tokens.SPACE_2), 0, dp(c, Tokens.SPACE_2))
+        if (header) background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_SM)
         cells.forEachIndexed { i, s ->
-            addView(Ui.text(c, s, if (header) 11f else 12f, colors[i] ?: if (header) Ui.MUTED else Ui.TEXT, bold = header || i == 6).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(c, 1), 0, dp(c, 1), 0)
+            addView(Ui.text(c, s, if (header) Ui.T.MICRO else Ui.T.CAPTION, colors[i] ?: if (header) Ui.MUTED else Ui.TEXT, weight = if (header) 500 else if (i == 6) 600 else 400).apply {
+                // Amounts line up on the end edge; words stay at the start.
+                gravity = if (i >= 3) Gravity.END else Gravity.START
+                setPadding(dp(c, Tokens.SPACE_1), 0, dp(c, Tokens.SPACE_1), 0)
             }, LinearLayout.LayoutParams(0, -2, weights[i]))
         }
     }
 
     private fun pairRow(a: View, b: View) = LinearLayout(c).apply {
         orientation = LinearLayout.HORIZONTAL
-        addView(a, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 5) })
-        addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 5) })
+        addView(a, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, Tokens.SPACE_1) })
+        addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, Tokens.SPACE_1) })
     }
 
     private fun stat(title: String, value: String, color: Int = Ui.TEXT) = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
-        background = Ui.rounded(c, Ui.FIELD, 8, Ui.STROKE)
-        val p = dp(c, 10)
+        background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_LG)
+        val p = dp(c, Tokens.SPACE_3)
         setPadding(p, p, p, p)
-        addView(Ui.text(c, title, 12f, Ui.MUTED))
-        addView(Ui.text(c, value, 20f, color, bold = true))
+        addView(Ui.label(c, title))
+        addView(Ui.text(c, value, Ui.T.TITLE_MD, color, bold = true))
     }
 
     private fun dur(s: Int) = when {

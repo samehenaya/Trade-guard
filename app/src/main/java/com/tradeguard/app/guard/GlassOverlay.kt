@@ -12,6 +12,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.tradeguard.app.ui.Tokens
 import com.tradeguard.app.ui.Ui
 import com.tradeguard.app.ui.Ui.dp
 
@@ -50,11 +51,11 @@ class GlassOverlay(private val service: AccessibilityService) {
         if (v == null) {
             val t = TextView(service).apply {
                 gravity = Gravity.CENTER
-                textSize = 17f
-                setTextColor(Color.WHITE)
-                setShadowLayer(6f, 0f, 0f, Color.BLACK)
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                background = Ui.rounded(service, Color.argb(150, 40, 46, 70), 10, Color.argb(200, 59, 139, 246))
+                textSize = Ui.T.TITLE_SM
+                setTextColor(Ui.PRIMARY)
+                typeface = Ui.face(service, 600)
+                // Dark glass with a yellow edge: the buttons stay visible but cannot be pressed.
+                background = Ui.rounded(service, Ui.GLASS, Tokens.RADIUS_LG, Ui.PRIMARY)
                 isClickable = true
                 setOnTouchListener { _, _ -> true }
                 text = label
@@ -81,7 +82,7 @@ class GlassOverlay(private val service: AccessibilityService) {
         if (lockView == null) {
             val c = service
             val root = FrameLayout(c).apply {
-                setBackgroundColor(Color.argb(205, 15, 17, 28))
+                setBackgroundColor(Ui.SCRIM)
                 isClickable = true
                 setOnTouchListener { _, _ -> true }
             }
@@ -89,24 +90,24 @@ class GlassOverlay(private val service: AccessibilityService) {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 layoutDirection = L.dir
-                background = Ui.rounded(c, Ui.PANEL, 16, Ui.STROKE)
-                val p = dp(c, 22)
+                background = Ui.rounded(c, Ui.PANEL, Tokens.RADIUS_XL, Ui.STROKE)
+                val p = dp(c, Tokens.SPACE_6)
                 setPadding(p, p, p, p)
             }
             card.addView(android.widget.ImageView(c).apply {
-                setImageDrawable(Ui.icon(c, com.tradeguard.app.R.drawable.ic_lock, Ui.ORANGE, 44))
+                setImageDrawable(Ui.icon(c, com.tradeguard.app.R.drawable.ic_lock, Ui.PRIMARY, Tokens.TOUCH_TARGET))
                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            }, LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)))
-            val t = Ui.text(c, title, 21f, titleColor, bold = true).apply {
+            }, LinearLayout.LayoutParams(dp(c, Tokens.SPACE_12), dp(c, Tokens.SPACE_12)))
+            val t = Ui.text(c, title, Ui.T.TITLE_MD, titleColor, bold = true).apply {
                 gravity = Gravity.CENTER
-                setPadding(0, dp(c, 8), 0, dp(c, 8))
+                setPadding(0, dp(c, Tokens.SPACE_2), 0, dp(c, Tokens.SPACE_2))
             }
-            val b = Ui.text(c, body, 16f).apply { gravity = Gravity.CENTER }
+            val b = Ui.text(c, body, Ui.T.TITLE_SM).apply { gravity = Gravity.CENTER }
             card.addView(t)
             card.addView(b)
-            card.addView(Ui.outline(c, L.t("اطلع لبرا", "Leave"), Ui.BLUE) { onLeave() })
+            card.addView(Ui.action(c, L.t("اطلع لبرا", "Leave"), Ui.PRIMARY) { onLeave() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_4) })
             root.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply {
-                val m = dp(c, 24); leftMargin = m; rightMargin = m
+                val m = dp(c, Tokens.SPACE_6); leftMargin = m; rightMargin = m
             })
             try {
                 wm.addView(root, params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))

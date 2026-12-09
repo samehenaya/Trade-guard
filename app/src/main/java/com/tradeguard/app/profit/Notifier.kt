@@ -41,6 +41,7 @@ object Notifier {
         )
         val n = android.app.Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat)
+            .setColor(com.tradeguard.app.ui.Tokens.DARK.primary)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(android.app.Notification.BigTextStyle().bigText(text))

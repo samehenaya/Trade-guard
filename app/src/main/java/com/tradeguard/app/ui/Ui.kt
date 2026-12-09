@@ -7,52 +7,96 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.tradeguard.app.R
 
 /**
- * Shared look for every screen and overlay (dark trading-platform style):
- * navy background, raised panels, outlined boxes, green/red action buttons, blue accent.
+ * Shared look for every screen and overlay. Every colour and size comes from [Tokens]
+ * (generated from design/tokens.css): compact trading-terminal style, yellow primary,
+ * green up / red down, flat surfaces separated by 1 dp borders.
  */
 object Ui {
-    var BG = Color.parseColor("#1D2030"); private set
-    var PANEL = Color.parseColor("#262A3C"); private set
-    var FIELD = Color.parseColor("#2E3346"); private set
-    var STROKE = Color.parseColor("#3D4359"); private set
-    var TEXT = Color.parseColor("#FFFFFF"); private set
-    var MUTED = Color.parseColor("#9AA1B9"); private set
-    var GREEN = Color.parseColor("#0FBF61"); private set
-    var RED = Color.parseColor("#E8483A"); private set
-    var BLUE = Color.parseColor("#3B8BF6"); private set
-    var ORANGE = Color.parseColor("#F5A623"); private set
+    private var p: Tokens.Palette = Tokens.DARK
+
+    // Colour roles (old names kept so every screen picks up the new look).
+    val BG get() = p.bg                 // page
+    val BAR get() = p.surface1          // top bar, bottom tabs
+    val PANEL get() = p.surface2        // cards, menus
+    val FIELD get() = p.surface3        // inputs, secondary buttons, nested boxes
+    val STROKE get() = p.border         // 1 dp dividers and card borders
+    val STROKE_STRONG get() = p.borderStrong
+    val TEXT get() = p.text1
+    val MUTED get() = p.text2
+    val TEXT3 get() = p.text3
+    val GREEN get() = p.up
+    val RED get() = p.down
+    val BLUE get() = p.info
+    val ORANGE get() = p.warn
+    val PRIMARY get() = p.primary
+    val ON_PRIMARY get() = p.onPrimary
+    val ON_COLOR get() = p.onColor
+    val PRIMARY_SOFT get() = p.primarySoft
+    val UP_SOFT get() = p.upSoft
+    val DOWN_SOFT get() = p.downSoft
+    val NAV_ACTIVE get() = p.navActive
+    val GLASS get() = p.glass
+    val SCRIM get() = p.scrimStrong
+
+    /** Type scale (sp), from the tokens. */
+    object T {
+        const val DISPLAY = Tokens.TYPE_DISPLAY_SIZE
+        const val TITLE_LG = Tokens.TYPE_TITLE_LG_SIZE
+        const val TITLE_MD = Tokens.TYPE_TITLE_MD_SIZE
+        const val TITLE_SM = Tokens.TYPE_TITLE_SM_SIZE
+        const val BODY = Tokens.TYPE_BODY_MD_SIZE
+        const val BODY_SM = Tokens.TYPE_BODY_SM_SIZE
+        const val CAPTION = Tokens.TYPE_CAPTION_SIZE
+        const val MICRO = Tokens.TYPE_MICRO_SIZE
+        const val BUTTON = Tokens.TYPE_BUTTON_SIZE
+        const val NUM_XL = Tokens.TYPE_NUM_XL_SIZE
+        const val NUM_MD = Tokens.TYPE_NUM_MD_SIZE
+    }
 
     var dark = true; private set
 
-    /** Dark (Quotex-like) or light palette, from the saved setting. Call before building views. */
+    /** Dark or light palette, from the saved setting. Call before building views. */
     fun load(c: Context) {
         dark = com.tradeguard.app.core.Prefs(c).darkTheme
-        fun p(d: String, l: String) = Color.parseColor(if (dark) d else l)
-        BG = p("#1D2030", "#F3F5FA")
-        PANEL = p("#262A3C", "#FFFFFF")
-        FIELD = p("#2E3346", "#EEF1F7")
-        STROKE = p("#3D4359", "#D5DAE6")
-        TEXT = p("#FFFFFF", "#161A2B")
-        MUTED = p("#9AA1B9", "#5E667C")
-        GREEN = p("#0FBF61", "#0A9A4F")
-        RED = p("#E8483A", "#D63A2C")
-        BLUE = p("#3B8BF6", "#2B6FDB")
-        ORANGE = p("#F5A623", "#C77C00")
+        p = if (dark) Tokens.DARK else Tokens.LIGHT
     }
 
-    /** Logo yellow (design/tokens.css --c-primary). */
-    val LOGO = Color.parseColor("#FCD535")
+    // ---------------- Fonts: IBM Plex Sans + IBM Plex Sans Arabic, 400 / 500 / 600 ----------------
+    private val faces = HashMap<Int, Typeface>()
+
+    fun face(c: Context, weight: Int): Typeface = faces.getOrPut(weight) {
+        val w = when { weight >= 600 -> 600; weight >= 500 -> 500; else -> 400 }
+        val latin = when (w) { 600 -> R.font.plex_sans_semibold; 500 -> R.font.plex_sans_medium; else -> R.font.plex_sans_regular }
+        val arabic = when (w) { 600 -> R.font.plex_arabic_semibold; 500 -> R.font.plex_arabic_medium; else -> R.font.plex_arabic_regular }
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val res = c.applicationContext.resources
+                fun fam(id: Int) = android.graphics.fonts.FontFamily.Builder(android.graphics.fonts.Font.Builder(res, id).build()).build()
+                Typeface.CustomFallbackBuilder(fam(latin)).addCustomFallback(fam(arabic)).setSystemFallback("sans-serif").build()
+            } else {
+                // Plex Sans Arabic also carries the Latin letters and digits.
+                c.applicationContext.resources.getFont(arabic)
+            }
+        } catch (e: Exception) {
+            Typeface.create(Typeface.DEFAULT, if (w >= 600) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    /** Logo yellow. */
+    val LOGO get() = p.primary
 
     /** The robot logo with blinking eyes. Call [blink] from onResume / onPause. */
     fun robotLogo(c: Context) = android.widget.ImageView(c).apply {
-        setImageDrawable(c.getDrawable(com.tradeguard.app.R.drawable.robot_blink)!!.mutate().apply { setTint(LOGO) })
-        contentDescription = c.getString(com.tradeguard.app.R.string.app_name)
+        setImageDrawable(c.getDrawable(R.drawable.robot_blink)!!.mutate().apply { setTint(LOGO) })
+        contentDescription = c.getString(R.string.app_name)
     }
 
     /** Starts or stops the blink. Stays still when the phone's animations are turned off. */
@@ -64,7 +108,7 @@ object Ui {
     }
 
     /** Tinted vector icon, ready to put next to text or in an ImageView. */
-    fun icon(c: Context, res: Int, color: Int, sizeDp: Int = 20): Drawable {
+    fun icon(c: Context, res: Int, color: Int, sizeDp: Int = Tokens.ICON_MD): Drawable {
         val d = c.getDrawable(res)!!.mutate()
         d.setTint(color)
         val s = dp(c, sizeDp)
@@ -73,15 +117,15 @@ object Ui {
     }
 
     /** Puts an icon at the start of a TextView (right side in Arabic, left in English). */
-    fun <T : TextView> T.startIcon(res: Int, color: Int, sizeDp: Int = 20, gapDp: Int = 8): T {
+    fun <T : TextView> T.startIcon(res: Int, color: Int, sizeDp: Int = Tokens.ICON_MD, gapDp: Int = Tokens.SPACE_2): T {
         setCompoundDrawablesRelative(icon(context, res, color, sizeDp), null, null, null)
         compoundDrawablePadding = dp(context, gapDp)
         return this
     }
 
-    /** Round icon-only button. */
+    /** Round icon-only button, 44 dp touch target. */
     fun iconButton(c: Context, res: Int, color: Int, onClick: () -> Unit) = android.widget.ImageView(c).apply {
-        setImageDrawable(icon(c, res, color, 24))
+        setImageDrawable(icon(c, res, color, Tokens.ICON_LG))
         scaleType = android.widget.ImageView.ScaleType.CENTER
         val s = dp(c, 44)
         layoutParams = LinearLayout.LayoutParams(s, s)
@@ -92,92 +136,149 @@ object Ui {
 
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
 
-    fun rounded(c: Context, fill: Int, radiusDp: Int = 10, strokeColor: Int? = null): GradientDrawable =
+    fun rounded(c: Context, fill: Int, radiusDp: Int = Tokens.RADIUS_LG, strokeColor: Int? = null): GradientDrawable =
         GradientDrawable().apply {
             setColor(fill)
             cornerRadius = dp(c, radiusDp).toFloat()
-            if (strokeColor != null) setStroke(dp(c, 1), strokeColor)
+            if (strokeColor != null) setStroke(dp(c, Tokens.BORDER_W), strokeColor)
         }
 
+    /** Press feedback in the text colour at low strength (works on dark and light). */
     fun ripple(c: Context, base: Drawable) =
-        RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), base, null)
+        RippleDrawable(ColorStateList.valueOf((TEXT and 0x00FFFFFF) or 0x24000000), base, null)
 
-    fun text(c: Context, s: String, sizeSp: Float, color: Int = TEXT, bold: Boolean = false) = AText(c).apply {
+    /** Text in the app font. [bold] = 600, [weight] for 500. */
+    fun text(c: Context, s: String, sizeSp: Float, color: Int = TEXT, bold: Boolean = false, weight: Int = 400) = AText(c).apply {
         text = s
         textSize = sizeSp
         setTextColor(color)
         textDirection = View.TEXT_DIRECTION_ANY_RTL
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+        typeface = face(c, if (bold) 600 else weight)
+        if (sizeSp >= Tokens.TYPE_NUM_XL_SIZE) letterSpacing = Tokens.TYPE_NUM_XL_LS / sizeSp
     }
 
-    /** Raised panel that groups one topic. */
+    /** Small caption above a value or a group. */
+    fun label(c: Context, s: String, color: Int = MUTED) = text(c, s, T.CAPTION, color, weight = Tokens.TYPE_CAPTION_WEIGHT)
+
+    /** Card: one topic on a raised surface with a 1 dp border. */
     fun card(c: Context, title: String? = null): LinearLayout = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
-        background = rounded(c, PANEL, 14)
-        val p = dp(c, 16)
-        setPadding(p, p, p, p)
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, 12) }
-        if (title != null) addView(text(c, title, 15f, MUTED, bold = true).apply {
-            setPadding(0, 0, 0, dp(c, 10))
+        background = rounded(c, PANEL, Tokens.RADIUS_LG, STROKE)
+        val s = dp(c, Tokens.SPACE_4)
+        setPadding(s, s, s, s)
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_3) }
+        if (title != null) addView(text(c, title, T.TITLE_SM, TEXT, bold = true).apply {
+            setPadding(0, 0, 0, dp(c, Tokens.SPACE_3))
         })
     }
 
-    /** Big filled action button (green = go, red = stop, blue = neutral). */
-    fun action(c: Context, label: String, color: Int, onClick: () -> Unit) = AText(c).apply {
+    /**
+     * Main button, 48 dp. [color] PRIMARY = yellow with dark text (the default call to action);
+     * GREEN / RED keep the buy / sell colours with white text.
+     */
+    fun action(c: Context, label: String, color: Int = PRIMARY, onClick: () -> Unit) = AText(c).apply {
         text = label
-        textSize = 17f
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(TEXT)
+        textSize = T.BUTTON
+        typeface = face(c, Tokens.TYPE_BUTTON_WEIGHT)
+        setTextColor(if (color == PRIMARY) ON_PRIMARY else ON_COLOR)
         gravity = Gravity.CENTER
-        val p = dp(c, 14)
-        setPadding(p, p, p, p)
-        background = ripple(c, rounded(c, color, 8))
+        minHeight = dp(c, Tokens.CONTROL_H_LG)
+        val s = dp(c, Tokens.SPACE_6)
+        setPadding(s, 0, s, 0)
+        background = ripple(c, rounded(c, color, Tokens.RADIUS_LG))
         isClickable = true
         setOnClickListener { onClick() }
     }
 
-    /** Low-key outlined button. */
+    /** Secondary button: grey surface, 40 dp. [color] tints the label (red for a risky action). */
     fun outline(c: Context, label: String, color: Int = TEXT, onClick: () -> Unit) = AText(c).apply {
         text = label
-        textSize = 15f
-        setTextColor(color)
+        textSize = T.BUTTON
+        typeface = face(c, Tokens.TYPE_BUTTON_WEIGHT)
+        setTextColor(if (color == BLUE) TEXT else color)
         gravity = Gravity.CENTER
-        val p = dp(c, 12)
-        setPadding(p, p, p, p)
-        background = ripple(c, rounded(c, FIELD, 8, STROKE))
+        minHeight = dp(c, Tokens.CONTROL_H_MD)
+        val s = dp(c, Tokens.SPACE_4)
+        setPadding(s, dp(c, Tokens.SPACE_2), s, dp(c, Tokens.SPACE_2))
+        background = ripple(c, rounded(c, FIELD, Tokens.RADIUS_LG))
         isClickable = true
         setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, 8) }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) }
     }
 
-    /** Blue text link, like a toggle label. */
-    fun link(c: Context, label: String, onClick: () -> Unit) = text(c, label, 14f, BLUE, bold = true).apply {
-        val p = dp(c, 8)
-        setPadding(0, p, 0, p)
+    /** Text link in the info colour. */
+    fun link(c: Context, label: String, onClick: () -> Unit) = text(c, label, T.BODY, BLUE, weight = 500).apply {
+        val s = dp(c, Tokens.SPACE_2)
+        setPadding(0, s, 0, s)
         isClickable = true
         setOnClickListener { onClick() }
     }
 
-    /** Small round icon button ("−" / "+"). */
+    /** Square "−" / "+" button for a number box. */
     fun roundIcon(c: Context, label: String, onClick: () -> Unit) = AText(c).apply {
         text = label
-        textSize = 20f
+        textSize = T.TITLE_MD
+        typeface = face(c, 500)
         setTextColor(TEXT)
         gravity = Gravity.CENTER
-        background = ripple(c, GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(STROKE)
-        })
-        val s = dp(c, 36)
+        background = ripple(c, rounded(c, PANEL, Tokens.RADIUS_SM))
+        val s = dp(c, Tokens.CONTROL_H_MD)
         layoutParams = LinearLayout.LayoutParams(s, s)
         isClickable = true
         setOnClickListener { onClick() }
     }
 
+    /** Small status tag. kind: "up", "down", "primary", "info" or plain. */
+    fun chip(c: Context, s: String = "", kind: String = "") = text(c, s, T.CAPTION, weight = 500).apply {
+        style(this, kind)
+        val h = dp(c, Tokens.SPACE_2)
+        setPadding(h, dp(c, Tokens.SPACE_1), h, dp(c, Tokens.SPACE_1))
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    fun style(chip: TextView, kind: String) {
+        val (bg, fg) = when (kind) {
+            "up" -> UP_SOFT to GREEN
+            "down" -> DOWN_SOFT to RED
+            "primary" -> PRIMARY to ON_PRIMARY
+            "info" -> p.infoSoft to BLUE
+            else -> FIELD to MUTED
+        }
+        chip.background = rounded(chip.context, bg, Tokens.RADIUS_SM)
+        chip.setTextColor(fg)
+    }
+
+    /** Two-option segmented control; the chosen one is raised. */
+    fun segment(c: Context, labels: List<String>, chosen: Int, icons: List<Int> = emptyList(), onPick: (Int) -> Unit) =
+        LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(c, FIELD, Tokens.RADIUS_SM)
+            val g = dp(c, 2)
+            setPadding(g, g, g, g)
+            labels.forEachIndexed { i, s ->
+                val on = i == chosen
+                val t = text(c, s, T.BODY, if (on) TEXT else MUTED, weight = if (on) 600 else 500).apply {
+                    gravity = Gravity.CENTER
+                    minHeight = dp(c, Tokens.CONTROL_H_MD - 4)
+                    if (i < icons.size && icons[i] != 0) startIcon(icons[i], if (on) TEXT else MUTED, Tokens.ICON_SM, Tokens.SPACE_1 + 2)
+                    if (on) background = rounded(c, PANEL, Tokens.RADIUS_XS) else background = null
+                    isClickable = true
+                    setOnClickListener { if (!on) onPick(i) }
+                }
+                addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }
+
+    /** 1 dp divider line. */
+    fun divider(c: Context) = View(c).apply {
+        setBackgroundColor(STROKE)
+        layoutParams = LinearLayout.LayoutParams(-1, dp(c, Tokens.BORDER_W))
+    }
+
     /** Coloured dot for on/off status. */
     fun dot(c: Context) = View(c).apply {
-        val s = dp(c, 10)
-        layoutParams = LinearLayout.LayoutParams(s, s).apply { marginEnd = dp(c, 8) }
+        val s = dp(c, Tokens.SPACE_2)
+        layoutParams = LinearLayout.LayoutParams(s, s).apply { marginEnd = dp(c, Tokens.SPACE_2) }
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(RED) }
     }
 
@@ -191,7 +292,11 @@ object Ui {
  * not each line's own text. Gravity CENTER / END still work.
  */
 class AText(c: Context) : TextView(c) {
-    init { textAlignment = TEXT_ALIGNMENT_VIEW_START }
+    init {
+        textAlignment = TEXT_ALIGNMENT_VIEW_START
+        includeFontPadding = false
+        setLineSpacing(0f, 1.1f)
+    }
 
     override fun setGravity(gravity: Int) {
         super.setGravity(gravity)

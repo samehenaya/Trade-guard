@@ -22,6 +22,9 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      - name: Design tokens are up to date
+        run: node design/tools/make_tokens.js --check
+
       - name: Unit tests
         run: gradle --no-daemon testDebugUnitTest
 

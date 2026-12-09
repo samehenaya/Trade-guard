@@ -28,6 +28,7 @@ import com.tradeguard.app.core.Prefs
 import com.tradeguard.app.guard.HourGuard
 import com.tradeguard.app.guard.HourLog
 import com.tradeguard.app.profit.Notifier
+import com.tradeguard.app.ui.Tokens
 import com.tradeguard.app.ui.Ui
 import com.tradeguard.app.ui.Ui.dp
 import com.tradeguard.app.ui.Ui.startIcon
@@ -121,8 +122,8 @@ class MainActivity : Activity() {
         L.load(this)
         Ui.load(this)
         Notifier.ensureChannel(this)
-        window.statusBarColor = Ui.BG
-        window.navigationBarColor = Ui.BG
+        window.statusBarColor = Ui.BAR
+        window.navigationBarColor = Ui.BAR
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = if (Ui.dark) 0 else
             (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
@@ -136,11 +137,12 @@ class MainActivity : Activity() {
 
         val content = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         content.addView(topBar())
+        content.addView(Ui.divider(c))
         scroll = ScrollView(c).apply { isFillViewport = true }
         val pageHolder = FrameLayout(c)
         scroll.addView(pageHolder)
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        content.addView(View(c).apply { setBackgroundColor(Ui.STROKE) }, LinearLayout.LayoutParams(-1, dp(c, 1)))
+        content.addView(Ui.divider(c))
         content.addView(bottomBar())
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
 
@@ -161,23 +163,25 @@ class MainActivity : Activity() {
     private fun topBar() = row().apply {
         val c = this@MainActivity
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(c, 8), dp(c, 8), dp(c, 16), dp(c, 8))
+        setBackgroundColor(Ui.BAR)
+        minimumHeight = dp(c, Tokens.APPBAR_H_PHONE)
+        setPadding(dp(c, Tokens.SPACE_2), 0, dp(c, Tokens.SPACE_2), 0)
         val robot = Ui.robotLogo(c)
         logo = robot
-        addView(robot, LinearLayout.LayoutParams(dp(c, 28), dp(c, 28)).apply { marginStart = dp(c, 8); marginEnd = dp(c, 10) })
-        barTitle = Ui.text(c, "", 20f, bold = true)
+        addView(robot, LinearLayout.LayoutParams(dp(c, Tokens.LOGO_BOX), dp(c, Tokens.LOGO_BOX)).apply { marginStart = dp(c, Tokens.SPACE_2); marginEnd = dp(c, Tokens.SPACE_3) })
+        barTitle = Ui.text(c, "", Ui.T.TITLE_SM, bold = true)
         addView(barTitle, LinearLayout.LayoutParams(0, -2, 1f))
         val chip = row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = Ui.rounded(c, Ui.PANEL, 20)
-            setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6))
+            background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_SM)
+            setPadding(dp(c, Tokens.SPACE_2), dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_2), dp(c, Tokens.SPACE_1))
         }
         chipDot = Ui.dot(c); chip.addView(chipDot)
-        chipText = Ui.text(c, "", 13f, Ui.MUTED); chip.addView(chipText)
+        chipText = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED, weight = 500); chip.addView(chipText)
         addView(chip)
         lateinit var gear: View
         gear = Ui.iconButton(c, R.drawable.ic_settings, Ui.TEXT) { showQuickMenu(gear) }
-        addView(gear, LinearLayout.LayoutParams(dp(c, 44), dp(c, 44)).apply { marginStart = dp(c, 4) })
+        addView(gear, LinearLayout.LayoutParams(dp(c, Tokens.TOUCH_TARGET), dp(c, Tokens.TOUCH_TARGET)).apply { marginStart = dp(c, Tokens.SPACE_1) })
     }
 
     /** Header dropdown: language, theme, update check, test notification. */
@@ -186,27 +190,27 @@ class MainActivity : Activity() {
         val box = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.dir
-            background = Ui.rounded(c, Ui.PANEL, 14, Ui.STROKE)
-            elevation = dp(c, 10).toFloat()
-            val p = dp(c, 14)
+            background = Ui.rounded(c, Ui.PANEL, Tokens.RADIUS_LG, Ui.STROKE)
+            elevation = dp(c, Tokens.SPACE_3).toFloat()
+            val p = dp(c, Tokens.SPACE_4)
             setPadding(p, p, p, p)
         }
-        val popup = PopupWindow(box, dp(c, 290), LinearLayout.LayoutParams.WRAP_CONTENT, true)
-        box.addView(Ui.text(c, L.t("اللغة", "Language"), 13f, Ui.MUTED).startIcon(R.drawable.ic_language, Ui.MUTED, 18))
-        box.addView(choice("English", "العربية", !L.ar) { en ->
+        val popup = PopupWindow(box, dp(c, Tokens.MENU_WIDTH), LinearLayout.LayoutParams.WRAP_CONTENT, true)
+        box.addView(Ui.label(c, L.t("اللغة", "Language")).startIcon(R.drawable.ic_language, Ui.MUTED, Tokens.ICON_SM))
+        box.addView(Ui.segment(c, listOf("English", "العربية"), if (L.ar) 1 else 0) { i ->
             popup.dismiss()
-            prefs.language = if (en) "en" else "ar"
+            prefs.language = if (i == 0) "en" else "ar"
             recreate()
-        }.apply { setPadding(0, dp(c, 8), 0, dp(c, 14)) })
-        box.addView(Ui.text(c, L.t("الثيم", "Theme"), 13f, Ui.MUTED).startIcon(if (Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun, Ui.MUTED, 18))
-        box.addView(choice(L.t("ليلي", "Dark"), L.t("نهاري", "Light"), Ui.dark, R.drawable.ic_moon, R.drawable.ic_sun) { dark ->
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2); bottomMargin = dp(c, Tokens.SPACE_4) })
+        box.addView(Ui.label(c, L.t("الثيم", "Theme")).startIcon(if (Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun, Ui.MUTED, Tokens.ICON_SM))
+        box.addView(Ui.segment(c, listOf(L.t("ليلي", "Dark"), L.t("نهاري", "Light")), if (Ui.dark) 0 else 1, listOf(R.drawable.ic_moon, R.drawable.ic_sun)) { i ->
             popup.dismiss()
-            prefs.darkTheme = dark
+            prefs.darkTheme = i == 0
             recreate()
-        }.apply { setPadding(0, dp(c, 8), 0, dp(c, 10)) })
-        box.addView(View(c).apply { setBackgroundColor(Ui.STROKE) }, LinearLayout.LayoutParams(-1, dp(c, 1)))
-        fun item(res: Int, label: String, onClick: () -> Unit) = Ui.text(c, label, 15f).startIcon(res, Ui.TEXT).apply {
-            setPadding(dp(c, 4), dp(c, 12), dp(c, 4), dp(c, 12))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2); bottomMargin = dp(c, Tokens.SPACE_3) })
+        box.addView(Ui.divider(c))
+        fun item(res: Int, label: String, onClick: () -> Unit) = Ui.text(c, label, Ui.T.BODY).startIcon(res, Ui.TEXT).apply {
+            setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_3), dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_3))
             isClickable = true
             setOnClickListener { popup.dismiss(); onClick() }
         }
@@ -215,23 +219,24 @@ class MainActivity : Activity() {
             if (!Notifier.canNotify(this)) toast(L.t("لازم تسمح بالإشعارات أول", "Allow notifications first"))
             Notifier.show(this, L.t("تجربة", "Test"), L.t("إذا شفت هالرسالة، الإشعارات شغالة.", "If you see this, notifications work."))
         })
-        box.addView(Ui.text(c, L.t("النسخة ", "Version ") + versionName(), 12f, Ui.MUTED).apply { setPadding(dp(c, 4), dp(c, 6), 0, 0) })
+        box.addView(Ui.text(c, L.t("النسخة ", "Version ") + versionName(), Ui.T.CAPTION, Ui.MUTED).apply { setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_2), 0, 0) })
         popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-        popup.elevation = dp(c, 10).toFloat()
-        popup.showAsDropDown(anchor, 0, dp(c, 4), Gravity.END)
+        popup.elevation = dp(c, Tokens.SPACE_3).toFloat()
+        popup.showAsDropDown(anchor, 0, dp(c, Tokens.SPACE_1), Gravity.END)
     }
 
     /** Bottom tabs: Home, Trades, Statistics, Setup. */
     private fun bottomBar() = row().apply {
         val c = this@MainActivity
-        setBackgroundColor(Ui.PANEL)
-        setPadding(0, dp(c, 6), 0, dp(c, 6))
+        setBackgroundColor(Ui.BAR)
+        minimumHeight = dp(c, Tokens.BOTTOMNAV_H)
+        gravity = Gravity.CENTER_VERTICAL
         for (s in Screen.values()) {
-            val t = Ui.text(c, s.title, 12f, Ui.MUTED).apply {
+            val t = Ui.text(c, s.title, Ui.T.MICRO, Ui.MUTED, weight = 500).apply {
                 gravity = Gravity.CENTER
-                compoundDrawablePadding = dp(c, 3)
-                setPadding(0, dp(c, 4), 0, dp(c, 4))
-                background = Ui.ripple(c, Ui.rounded(c, Ui.PANEL, 10))
+                compoundDrawablePadding = dp(c, Tokens.SPACE_1)
+                setPadding(0, dp(c, Tokens.SPACE_2), 0, dp(c, Tokens.SPACE_2))
+                background = Ui.ripple(c, Ui.rounded(c, Ui.BAR, Tokens.RADIUS_LG))
                 isClickable = true
                 setOnClickListener { show(s) }
             }
@@ -246,8 +251,9 @@ class MainActivity : Activity() {
         barTitle.text = if (s == Screen.HOME) L.t("حارس التداول", "Trade Guard") else s.title
         for ((k, v) in tabs) {
             val on = k == s
-            v.setTextColor(if (on) Ui.GREEN else Ui.MUTED)
-            v.setCompoundDrawablesRelative(null, Ui.icon(this, k.icon, if (on) Ui.GREEN else Ui.MUTED, 24), null, null)
+            v.setTextColor(if (on) Ui.NAV_ACTIVE else Ui.MUTED)
+            v.typeface = Ui.face(this, if (on) 600 else 500)
+            v.setCompoundDrawablesRelative(null, Ui.icon(this, k.icon, if (on) Ui.NAV_ACTIVE else Ui.MUTED, Tokens.ICON_LG), null, null)
         }
         scroll.scrollTo(0, 0)
         refresh()
@@ -264,8 +270,8 @@ class MainActivity : Activity() {
     private fun page() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         layoutDirection = L.dir
-        val p = dp(this@MainActivity, 16)
-        setPadding(p, 0, p, dp(this@MainActivity, 32))
+        val p = dp(this@MainActivity, Tokens.SPACE_4)
+        setPadding(p, 0, p, dp(this@MainActivity, Tokens.SPACE_8))
     }
 
     // ================= Home =================
@@ -274,35 +280,33 @@ class MainActivity : Activity() {
         val c = this
         val col = page()
 
-        alertCard = Ui.card(c).apply { background = Ui.rounded(c, Ui.PANEL, 14, Ui.ORANGE) }
+        alertCard = Ui.card(c).apply { background = Ui.rounded(c, Ui.PANEL, Tokens.RADIUS_LG, Ui.ORANGE) }
         val ar = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        alertText = Ui.text(c, "", 14f, Ui.ORANGE, bold = true).startIcon(R.drawable.ic_warning, Ui.ORANGE)
+        alertText = Ui.text(c, "", Ui.T.BODY, Ui.ORANGE, bold = true).startIcon(R.drawable.ic_warning, Ui.ORANGE)
         ar.addView(alertText, LinearLayout.LayoutParams(0, -2, 1f))
         alertAction = Ui.link(c, "") {}
         ar.addView(alertAction)
         alertCard.addView(ar)
         col.addView(alertCard)
 
-        updateCard = Ui.card(c).apply { background = Ui.rounded(c, Ui.PANEL, 14, Ui.BLUE) }
-        updateText = Ui.text(c, "", 14f)
+        updateCard = Ui.card(c).apply { background = Ui.rounded(c, Ui.PANEL, Tokens.RADIUS_LG, Ui.PRIMARY) }
+        updateText = Ui.text(c, "", Ui.T.BODY)
         updateCard.addView(updateText)
-        updateButton = Ui.action(c, L.t("حدّث هلأ", "Update now"), Ui.BLUE) { startUpdate() }
-        updateCard.addView(updateButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, 10) })
+        updateButton = Ui.action(c, L.t("حدّث هلأ", "Update now"), Ui.PRIMARY) { startUpdate() }
+        updateCard.addView(updateButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_3) })
         updateCard.visibility = View.GONE
         col.addView(updateCard)
 
         heroCard = Ui.card(c)
         val top = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        hourTitle = Ui.text(c, "", 14f, Ui.MUTED)
+        hourTitle = Ui.text(c, "", Ui.T.BODY, Ui.MUTED)
         top.addView(hourTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        lockBadge = Ui.text(c, "", 12f, Ui.BG, bold = true).apply {
-            setPadding(dp(c, 10), dp(c, 4), dp(c, 10), dp(c, 4))
-        }
+        lockBadge = Ui.chip(c)
         top.addView(lockBadge)
         heroCard.addView(top)
-        changeText = Ui.text(c, "—", 46f, bold = true).apply {
+        changeText = Ui.text(c, "—", Ui.T.NUM_XL, bold = true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(c, 10), 0, dp(c, 6))
+            setPadding(0, dp(c, Tokens.SPACE_3), 0, dp(c, Tokens.SPACE_2))
         }
         heroCard.addView(changeText, LinearLayout.LayoutParams(-1, -2))
 
@@ -311,75 +315,72 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        val lossBar = LinearLayout(c).apply { background = Ui.rounded(c, Ui.FIELD, 5) }
-        lossRest = View(c); lossFill = View(c).apply { background = Ui.rounded(c, Ui.RED, 5) }
+        val lossBar = LinearLayout(c).apply { background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_PILL) }
+        lossRest = View(c); lossFill = View(c).apply { background = Ui.rounded(c, Ui.RED, Tokens.RADIUS_PILL) }
         lossBar.addView(lossRest, LinearLayout.LayoutParams(0, -1, 1f))
         lossBar.addView(lossFill, LinearLayout.LayoutParams(0, -1, 0f))
-        val gainBar = LinearLayout(c).apply { background = Ui.rounded(c, Ui.FIELD, 5) }
-        gainFill = View(c).apply { background = Ui.rounded(c, Ui.GREEN, 5) }
+        val gainBar = LinearLayout(c).apply { background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_PILL) }
+        gainFill = View(c).apply { background = Ui.rounded(c, Ui.GREEN, Tokens.RADIUS_PILL) }
         gainRest = View(c)
         gainBar.addView(gainFill, LinearLayout.LayoutParams(0, -1, 0f))
         gainBar.addView(gainRest, LinearLayout.LayoutParams(0, -1, 1f))
-        meter.addView(lossBar, LinearLayout.LayoutParams(0, dp(c, 10), 1f).apply { marginEnd = dp(c, 2) })
-        meter.addView(gainBar, LinearLayout.LayoutParams(0, dp(c, 10), 1f).apply { marginStart = dp(c, 2) })
-        heroCard.addView(meter, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, 6) })
+        meter.addView(lossBar, LinearLayout.LayoutParams(0, dp(c, Tokens.SPACE_2), 1f).apply { marginEnd = dp(c, Tokens.SPACE_1 / 2) })
+        meter.addView(gainBar, LinearLayout.LayoutParams(0, dp(c, Tokens.SPACE_2), 1f).apply { marginStart = dp(c, Tokens.SPACE_1 / 2) })
+        heroCard.addView(meter, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
         val ends = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
-            setPadding(0, dp(c, 6), 0, 0)
+            setPadding(0, dp(c, Tokens.SPACE_2), 0, 0)
         }
-        lossLabel = Ui.text(c, "", 12f, Ui.RED, bold = true)
-        gainLabel = Ui.text(c, "", 12f, Ui.GREEN, bold = true).apply { gravity = Gravity.END }
+        lossLabel = Ui.text(c, "", Ui.T.CAPTION, Ui.RED, bold = true)
+        gainLabel = Ui.text(c, "", Ui.T.CAPTION, Ui.GREEN, bold = true).apply { gravity = Gravity.END }
         ends.addView(lossLabel, LinearLayout.LayoutParams(0, -2, 1f))
-        ends.addView(Ui.text(c, "0", 12f, Ui.MUTED).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, -2, 1f))
+        ends.addView(Ui.text(c, "0", Ui.T.CAPTION, Ui.MUTED).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, -2, 1f))
         ends.addView(gainLabel, LinearLayout.LayoutParams(0, -2, 1f))
         heroCard.addView(ends)
 
-        val boxes = row().apply { setPadding(0, dp(c, 16), 0, 0) }
+        val boxes = row().apply { setPadding(0, dp(c, Tokens.SPACE_4), 0, 0) }
         val (b1, v1) = valueBox(L.t("الرصيد الحالي", "Balance now"))
         val (b2, v2) = valueBox(L.t("بداية الساعة", "Hour start"))
         balanceValue = v1; baseValue = v2
-        boxes.addView(b1, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 6) })
-        boxes.addView(b2, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 6) })
+        boxes.addView(b1, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, Tokens.SPACE_2) })
+        boxes.addView(b2, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, Tokens.SPACE_2) })
         heroCard.addView(boxes)
 
-        val chips = row().apply { setPadding(0, dp(c, 12), 0, 0) }
+        val chips = row().apply { setPadding(0, dp(c, Tokens.SPACE_3), 0, 0) }
         tradeChip = chip(); buttonsChip = chip()
         chips.addView(tradeChip)
-        chips.addView(buttonsChip, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(c, 8) })
+        chips.addView(buttonsChip, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(c, Tokens.SPACE_2) })
         heroCard.addView(chips)
         col.addView(heroCard)
 
         val today = Ui.card(c).apply {
-            background = Ui.ripple(c, Ui.rounded(c, Ui.PANEL, 14))
+            background = Ui.ripple(c, Ui.rounded(c, Ui.PANEL, Tokens.RADIUS_LG, Ui.STROKE))
             isClickable = true
             setOnClickListener { show(Screen.STATS) }
         }
         val tr = row().apply { gravity = Gravity.CENTER_VERTICAL }
         val tt = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        tt.addView(Ui.text(c, L.t("اليوم", "Today"), 15f, Ui.MUTED, bold = true))
-        todaySub = Ui.text(c, "", 13f, Ui.MUTED)
+        tt.addView(Ui.text(c, L.t("اليوم", "Today"), Ui.T.TITLE_SM, bold = true))
+        todaySub = Ui.text(c, "", Ui.T.BODY_SM, Ui.MUTED)
         tt.addView(todaySub)
         tr.addView(tt, LinearLayout.LayoutParams(0, -2, 1f))
-        todayPct = Ui.text(c, "—", 22f, bold = true)
+        todayPct = Ui.text(c, "—", Ui.T.TITLE_MD, bold = true)
         tr.addView(todayPct)
         tr.addView(android.widget.ImageView(c).apply {
-            setImageDrawable(Ui.icon(c, R.drawable.ic_chevron, Ui.MUTED, 24))
-            setPadding(dp(c, 6), 0, 0, 0)
+            setImageDrawable(Ui.icon(c, R.drawable.ic_chevron, Ui.MUTED, Tokens.ICON_LG))
+            setPadding(dp(c, Tokens.SPACE_2), 0, 0, 0)
         })
         today.addView(tr)
         col.addView(today)
 
-        col.addView(Ui.text(c, L.t("القفل إجباري: إذا وصلت نسبة الربح أو الخسارة بالساعة، كيوتكس بيتسكّر لبداية الساعة الجاية.", "The lock is forced: when the hour's profit or loss % is reached, Quotex is locked until the next hour."), 12f, Ui.MUTED).apply {
-            setPadding(dp(c, 4), dp(c, 14), dp(c, 4), 0)
+        col.addView(Ui.text(c, L.t("القفل إجباري: إذا وصلت نسبة الربح أو الخسارة بالساعة، كيوتكس بيتسكّر لبداية الساعة الجاية.", "The lock is forced: when the hour's profit or loss % is reached, Quotex is locked until the next hour."), Ui.T.CAPTION, Ui.MUTED).apply {
+            setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_4), dp(c, Tokens.SPACE_1), 0)
         })
         return col
     }
 
-    private fun chip() = Ui.text(this, "", 12f, Ui.MUTED).apply {
-        background = Ui.rounded(this@MainActivity, Ui.FIELD, 14)
-        setPadding(dp(this@MainActivity, 10), dp(this@MainActivity, 5), dp(this@MainActivity, 10), dp(this@MainActivity, 5))
-    }
+    private fun chip() = Ui.chip(this)
 
     private fun refreshHome(on: Boolean, now: Long, zone: ZoneId) {
         val hs = prefs.hourState
@@ -413,9 +414,9 @@ class MainActivity : Activity() {
             val tpHit = hs.reason == HourGuard.TP
             lockBadge.visibility = View.VISIBLE
             lockBadge.text = L.t("مقفول", "Locked")
-            lockBadge.startIcon(R.drawable.ic_lock, Ui.BG, 14, 4)
-            lockBadge.background = Ui.rounded(this, Ui.ORANGE, 12)
-            heroCard.background = Ui.rounded(this, Ui.PANEL, 14, Ui.ORANGE)
+            Ui.style(lockBadge, "primary")
+            lockBadge.startIcon(R.drawable.ic_lock, Ui.ON_PRIMARY, Tokens.ICON_SM, Tokens.SPACE_1)
+            heroCard.background = Ui.rounded(this, Ui.PANEL, Tokens.RADIUS_LG, Ui.PRIMARY)
             hourTitle.text = (if (tpHit) L.t("وصلت ربح الساعة", "Hour profit reached") else L.t("وصلت خسارة الساعة", "Hour loss reached")) + L.t("، بيفتح ${clock(hs.lockUntil)}", ", opens ${clock(hs.lockUntil)}")
             changeText.text = String.format(Locale.US, "%d:%02d", left / 60, left % 60)
             changeText.setTextColor(Ui.ORANGE)
@@ -423,9 +424,9 @@ class MainActivity : Activity() {
             hourTitle.text = L.t("الساعة ${clock(hStart)} - ${clock(HourGuard.nextHour(now, zone))}", "Hour ${clock(hStart)} - ${clock(HourGuard.nextHour(now, zone))}")
             lockBadge.visibility = if (on) View.VISIBLE else View.GONE
             lockBadge.text = L.t("مفتوح", "Open")
-            lockBadge.startIcon(R.drawable.ic_lock_open, Ui.BG, 14, 4)
-            lockBadge.background = Ui.rounded(this, Ui.GREEN, 12)
-            heroCard.background = Ui.rounded(this, Ui.PANEL, 14)
+            Ui.style(lockBadge, "up")
+            lockBadge.startIcon(R.drawable.ic_lock_open, Ui.GREEN, Tokens.ICON_SM, Tokens.SPACE_1)
+            heroCard.background = Ui.rounded(this, Ui.PANEL, Tokens.RADIUS_LG, Ui.STROKE)
             if (sameHour && !last.isNaN()) {
                 changeText.text = String.format(Locale.US, "%+.2f%%", ch)
                 changeText.setTextColor(if (ch > 0) Ui.GREEN else if (ch < 0) Ui.RED else Ui.TEXT)
@@ -438,11 +439,11 @@ class MainActivity : Activity() {
 
         val t = prefs.lastTimerSeconds
         tradeChip.text = seconds(prefs.tradeSeconds) + if (t > 0) "" else L.t(" (يدوي)", " (manual)")
-        tradeChip.startIcon(R.drawable.ic_timer, Ui.MUTED, 16, 6)
+        tradeChip.startIcon(R.drawable.ic_timer, Ui.MUTED, Tokens.ICON_SM, Tokens.SPACE_1)
         val bf = prefs.buttonsFound
         buttonsChip.text = L.t("أزرار الشراء والبيع", "Buy/Sell buttons")
-        buttonsChip.setTextColor(if (bf) Ui.GREEN else Ui.MUTED)
-        buttonsChip.startIcon(if (bf) R.drawable.ic_check_circle else R.drawable.ic_touch, if (bf) Ui.GREEN else Ui.MUTED, 16, 6)
+        Ui.style(buttonsChip, if (bf) "up" else "")
+        buttonsChip.startIcon(if (bf) R.drawable.ic_check_circle else R.drawable.ic_touch, if (bf) Ui.GREEN else Ui.MUTED, Tokens.ICON_SM, Tokens.SPACE_1)
 
         val day = HourLog.days(prefs.hourLog).firstOrNull { it.day == HourLog.dayOf(now, zone).first }
         if (day == null) {
@@ -481,33 +482,33 @@ class MainActivity : Activity() {
         limits.addView(numberStepper(prefs.hourTpPct, 0.5, 0.5) { prefs.hourTpPct = it })
         limits.addView(label(L.t("نسبة الخسارة %", "Loss %")))
         limits.addView(numberStepper(prefs.hourSlPct, 0.5, 0.5) { prefs.hourSlPct = it })
-        limits.addView(Ui.text(c, L.t("التغيير ما بيفك قفل شغّال هلأ.", "Changing this does not lift a lock that is on now."), 12f, Ui.MUTED).apply {
-            setPadding(0, dp(c, 10), 0, 0)
+        limits.addView(Ui.text(c, L.t("التغيير ما بيفك قفل شغّال هلأ.", "Changing this does not lift a lock that is on now."), Ui.T.CAPTION, Ui.MUTED).apply {
+            setPadding(0, dp(c, Tokens.SPACE_3), 0, 0)
         })
         col.addView(limits)
 
         val where = Ui.card(c, L.t("وين كيوتكس؟", "Where is Quotex?"))
-        where.addView(Ui.text(c, L.t("افتح كيوتكس، ارجع لهون، واختار اسمه:", "Open Quotex, come back here, and pick it:"), 13f, Ui.MUTED))
+        where.addView(Ui.text(c, L.t("افتح كيوتكس، ارجع لهون، واختار اسمه:", "Open Quotex, come back here, and pick it:"), Ui.T.BODY_SM, Ui.MUTED))
         appsBox = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         where.addView(appsBox)
         col.addView(where)
 
         val perms = Ui.card(c, L.t("الصلاحيات", "Permissions"))
-        serviceDot = Ui.dot(c); serviceText = Ui.text(c, "", 15f)
+        serviceDot = Ui.dot(c); serviceText = Ui.text(c, "", Ui.T.BODY)
         serviceLink = Ui.link(c, L.t("تشغيل", "Turn on")) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         perms.addView(statusRow(serviceDot, serviceText, serviceLink))
-        notifDot = Ui.dot(c); notifText = Ui.text(c, "", 15f)
+        notifDot = Ui.dot(c); notifText = Ui.text(c, "", Ui.T.BODY)
         notifLink = Ui.link(c, L.t("سماح", "Allow")) {
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         perms.addView(statusRow(notifDot, notifText, notifLink))
-        perms.addView(Ui.text(c, L.t("تنبيه: الطبقة بتمنع الضغط بس. إذا طفيت مراقب الشاشة أو فتحت كيوتكس من جهاز تاني، القفل ما بيشتغل.", "Note: the glass only blocks taps. If you turn off the screen watcher or open Quotex on another device, the lock does not work."), 12f, Ui.ORANGE).apply {
-            setPadding(0, dp(c, 10), 0, 0)
+        perms.addView(Ui.text(c, L.t("تنبيه: الطبقة بتمنع الضغط بس. إذا طفيت مراقب الشاشة أو فتحت كيوتكس من جهاز تاني، القفل ما بيشتغل.", "Note: the glass only blocks taps. If you turn off the screen watcher or open Quotex on another device, the lock does not work."), Ui.T.CAPTION, Ui.ORANGE).apply {
+            setPadding(0, dp(c, Tokens.SPACE_3), 0, 0)
         })
         col.addView(perms)
 
         val upd = Ui.card(c, L.t("التحديث", "Update"))
-        upd.addView(Ui.text(c, L.t("النسخة الحالية ${versionName()}", "Current version ${versionName()}"), 14f))
+        upd.addView(Ui.text(c, L.t("النسخة الحالية ${versionName()}", "Current version ${versionName()}"), Ui.T.BODY))
         upd.addView(Ui.outline(c, L.t("دوّر على تحديث", "Check for update"), Ui.BLUE) { checkUpdate(manual = true) })
         col.addView(upd)
 
@@ -518,7 +519,7 @@ class MainActivity : Activity() {
             advanced.visibility = if (showIt) View.VISIBLE else View.GONE
             toggle.text = if (showIt) L.t("إخفاء الفحص ▴", "Hide diagnostics ▴") else L.t("إظهار الفحص ▾", "Show diagnostics ▾")
         }
-        toggle.setPadding(dp(c, 4), dp(c, 16), 0, 0)
+        toggle.setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_4), 0, 0)
         col.addView(toggle)
         advanced.addView(Ui.outline(c, L.t("جرّب الإشعار", "Test notification")) {
             if (!Notifier.canNotify(this)) toast(L.t("لازم تسمح بالإشعارات أول", "Allow notifications first"))
@@ -537,9 +538,9 @@ class MainActivity : Activity() {
             toast(L.t("انحفظ", "Saved"))
         })
         advanced.addView(label(L.t("الأرقام اللي شافها (الأعلى هو الرصيد):", "Numbers seen (top one is the balance):")))
-        debugInfo = Ui.text(c, "", 13f); advanced.addView(debugInfo)
+        debugInfo = Ui.text(c, "", Ui.T.BODY_SM); advanced.addView(debugInfo)
         advanced.addView(label(L.t("شو شاف بالشاشة:", "What it saw on screen:")))
-        diagInfo = Ui.text(c, "", 12f, Ui.MUTED); advanced.addView(diagInfo)
+        diagInfo = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED); advanced.addView(diagInfo)
         col.addView(advanced)
         return col
     }
@@ -690,8 +691,8 @@ class MainActivity : Activity() {
         val watched = prefs.watchedPackages
         val lines = prefs.recentApps.lines().filter { it.contains('|') }
         if (lines.isEmpty()) {
-            appsBox.addView(Ui.text(this, L.t("لسا ما في تطبيقات. افتح كيوتكس أول.", "No apps yet. Open Quotex first."), 13f, Ui.MUTED).apply {
-                setPadding(0, dp(this@MainActivity, 8), 0, 0)
+            appsBox.addView(Ui.text(this, L.t("لسا ما في تطبيقات. افتح كيوتكس أول.", "No apps yet. Open Quotex first."), Ui.T.BODY_SM, Ui.MUTED).apply {
+                setPadding(0, dp(this@MainActivity, Tokens.SPACE_2), 0, 0)
             })
         }
         for (line in lines) {
@@ -702,7 +703,7 @@ class MainActivity : Activity() {
                 prefs.watchedPackages = if (on) watched - pkg else watched + pkg
                 toast(if (on) L.t("شلته", "Removed") else L.t("تمام، رح راقب $name", "OK, watching $name"))
             }
-            if (on) b.background = Ui.ripple(this, Ui.rounded(this, Ui.FIELD, 8, Ui.GREEN))
+            if (on) b.background = Ui.ripple(this, Ui.rounded(this, Ui.FIELD, Tokens.RADIUS_LG, Ui.GREEN))
             appsBox.addView(b)
         }
     }
@@ -724,30 +725,33 @@ class MainActivity : Activity() {
         first: String, second: String, firstOn: Boolean, firstIcon: Int = 0, secondIcon: Int = 0, onPick: (Boolean) -> Unit,
     ) = row().apply {
         val c = this@MainActivity
-        fun btn(label: String, on: Boolean, isFirst: Boolean) = Ui.text(c, label, 15f, if (on) Ui.GREEN else Ui.TEXT, bold = on).apply {
+        fun btn(label: String, on: Boolean, isFirst: Boolean) = Ui.text(c, label, Ui.T.BODY, if (on) Ui.GREEN else Ui.TEXT, bold = on).apply {
             val res = if (isFirst) firstIcon else secondIcon
-            if (res != 0) startIcon(res, if (on) Ui.GREEN else Ui.MUTED, 18, 6)
+            if (res != 0) startIcon(res, if (on) Ui.GREEN else Ui.MUTED, Tokens.ICON_SM, Tokens.SPACE_1)
             gravity = Gravity.CENTER
-            val p = dp(c, 12)
+            val p = dp(c, Tokens.SPACE_3)
             setPadding(p, p, p, p)
-            background = Ui.ripple(c, Ui.rounded(c, Ui.FIELD, 8, if (on) Ui.GREEN else Ui.STROKE))
+            background = Ui.ripple(c, Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_LG, if (on) Ui.GREEN else Ui.STROKE))
             isClickable = true
             setOnClickListener { if (!on) onPick(isFirst) }
         }
-        addView(btn(first, firstOn, true), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 6) })
-        addView(btn(second, !firstOn, false), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, 6) })
+        addView(btn(first, firstOn, true), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, Tokens.SPACE_2) })
+        addView(btn(second, !firstOn, false), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(c, Tokens.SPACE_2) })
     }
 
-    private fun label(s: String) = Ui.text(this, s, 13f, Ui.MUTED).apply {
-        setPadding(0, dp(this@MainActivity, 14), 0, dp(this@MainActivity, 4))
+    private fun label(s: String) = Ui.label(this, s).apply {
+        setPadding(0, dp(this@MainActivity, Tokens.SPACE_4), 0, dp(this@MainActivity, Tokens.SPACE_1))
     }
 
     private fun field(value: String) = EditText(this).apply {
         setText(value)
-        textSize = 15f
+        textSize = Ui.T.BODY
+        typeface = Ui.face(this@MainActivity, 400)
         setTextColor(Ui.TEXT)
-        background = Ui.rounded(this@MainActivity, Ui.FIELD, 8, Ui.STROKE)
-        val p = dp(this@MainActivity, 12)
+        setHintTextColor(Ui.TEXT3)
+        minHeight = dp(this@MainActivity, Tokens.CONTROL_H_LG)
+        background = Ui.rounded(this@MainActivity, Ui.FIELD, Tokens.RADIUS_SM)
+        val p = dp(this@MainActivity, Tokens.SPACE_3)
         setPadding(p, p, p, p)
     }
 
@@ -755,15 +759,16 @@ class MainActivity : Activity() {
     private fun numberStepper(start: Double, step: Double, min: Double, onChange: (Double) -> Unit): LinearLayout {
         val box = row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = Ui.rounded(this@MainActivity, Ui.FIELD, 8, Ui.STROKE)
-            setPadding(dp(this@MainActivity, 10), dp(this@MainActivity, 4), dp(this@MainActivity, 10), dp(this@MainActivity, 4))
+            background = Ui.rounded(this@MainActivity, Ui.FIELD, Tokens.RADIUS_SM)
+            minimumHeight = dp(this@MainActivity, Tokens.CONTROL_H_LG)
+            setPadding(dp(this@MainActivity, Tokens.SPACE_1), dp(this@MainActivity, Tokens.SPACE_1), dp(this@MainActivity, Tokens.SPACE_1), dp(this@MainActivity, Tokens.SPACE_1))
         }
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setText(trim(start))
-            textSize = 18f
+            textSize = Ui.T.TITLE_MD
             setTextColor(Ui.TEXT)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = Ui.face(this@MainActivity, 600)
             gravity = Gravity.CENTER
             background = null
             addTextChangedListener(object : TextWatcher {
@@ -788,19 +793,19 @@ class MainActivity : Activity() {
     private fun valueBox(title: String): Pair<LinearLayout, TextView> {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = Ui.rounded(this@MainActivity, Ui.BG, 10, Ui.STROKE)
-            val p = dp(this@MainActivity, 12)
-            setPadding(p, dp(this@MainActivity, 8), p, dp(this@MainActivity, 10))
+            background = Ui.rounded(this@MainActivity, Ui.FIELD, Tokens.RADIUS_LG)
+            val p = dp(this@MainActivity, Tokens.SPACE_3)
+            setPadding(p, dp(this@MainActivity, Tokens.SPACE_2), p, dp(this@MainActivity, Tokens.SPACE_3))
         }
-        box.addView(Ui.text(this, title, 12f, Ui.MUTED))
-        val v = Ui.text(this, "—", 19f, bold = true)
+        box.addView(Ui.label(this, title))
+        val v = Ui.text(this, "—", Ui.T.TITLE_SM, bold = true)
         box.addView(v)
         return box to v
     }
 
     private fun statusRow(dot: View, text: TextView, link: TextView) = row().apply {
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(this@MainActivity, 4), 0, dp(this@MainActivity, 4))
+        setPadding(0, dp(this@MainActivity, Tokens.SPACE_1), 0, dp(this@MainActivity, Tokens.SPACE_1))
         addView(dot)
         addView(text, LinearLayout.LayoutParams(0, -2, 1f))
         addView(link)

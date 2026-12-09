@@ -70,6 +70,9 @@
   --icon-sm: 16px; --icon-md: 20px; --icon-lg: 24px;
   --icon-stroke: 1.75px;  /* [F] 1.5–2 px outline icons */
   --border-w: 1px;
+  --touch-target: 44px;   /* [A] smallest tap area */
+  --menu-width: 288px;    /* [A] header dropdown */
+  --logo-box: 28px;       /* [A] robot in the top bar */
 
   /* ---------- Motion [S] ---------- */
   --motion-fast: 100ms;
@@ -86,7 +89,6 @@
   --c-up: #0ECB81;                /* [S] buy / price up */
   --c-down: #F6465D;              /* [S] sell / price down */
   --c-info: #3B82F6;              /* [S] brief said #1E80FF: not found */
-  --c-warn: #F0B90B;              /* [A] reuses brand yellow */
   --c-on-color: #FFFFFF;          /* [A] text/knob on green, red and switch */
 }
 
@@ -105,7 +107,10 @@
   --c-text-2: #848E9C;            /* [F] brief; source lists #707A8A / #929AA5 */
   --c-text-3: #5E6673;            /* [F] disabled, not found */
   --c-primary-disabled: #3A3A1F;  /* [S] */
+  --c-warn: #F0B90B;              /* [A] warnings and lock text: brand yellow */
   --c-overlay: rgba(0, 0, 0, 0.6);/* [A] scrim behind sheets */
+  --c-glass: rgba(11, 14, 17, 0.62);  /* [A] lock glass over the Buy/Sell buttons */
+  --c-scrim-strong: rgba(11, 14, 17, 0.88); /* [A] full-screen hourly lock */
   --c-up-soft: rgba(14, 203, 129, 0.12);
   --c-down-soft: rgba(246, 70, 93, 0.12);
   --c-primary-soft: rgba(252, 213, 53, 0.12);
@@ -134,7 +139,10 @@
   --c-text-2: #707A8A;            /* [S] */
   --c-text-3: #CDD1D6;            /* [F] disabled text not found; reuses border-strong */
   --c-primary-disabled: #F5F5F5;  /* [F] not found */
+  --c-warn: #C99400;              /* [F] brief's pressed yellow; readable on white */
   --c-overlay: rgba(0, 0, 0, 0.4);
+  --c-glass: rgba(11, 14, 17, 0.62);
+  --c-scrim-strong: rgba(11, 14, 17, 0.88);
   --c-up-soft: rgba(14, 203, 129, 0.12);
   --c-down-soft: rgba(246, 70, 93, 0.12);
   --c-primary-soft: rgba(252, 213, 53, 0.20);
@@ -156,7 +164,7 @@
     --c-bg: #FFFFFF; --c-surface-1: #FAFAFA; --c-surface-2: #FFFFFF; --c-surface-3: #F5F5F5;
     --c-border: #EAECEF; --c-border-strong: #CDD1D6;
     --c-text-1: #181A20; --c-text-strong: #181A20; --c-text-2: #707A8A; --c-text-3: #CDD1D6;
-    --c-primary-disabled: #F5F5F5; --c-overlay: rgba(0, 0, 0, 0.4);
+    --c-primary-disabled: #F5F5F5; --c-warn: #C99400; --c-overlay: rgba(0, 0, 0, 0.4);
     --c-primary-soft: rgba(252, 213, 53, 0.20); --c-info-soft: rgba(59, 130, 246, 0.10);
     --c-skeleton: #EAECEF; --c-nav-active: #181A20; --c-switch-off: #CDD1D6;
     --shadow-1: 0 3px 5px 0 rgba(32, 32, 37, 0.05);
