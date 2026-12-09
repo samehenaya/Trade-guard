@@ -810,6 +810,11 @@ class MainActivity : Activity() {
         rules.addView(numberStepper(prefs.streakLockMinutes.toDouble(), 15.0, 1.0) { prefs.streakLockMinutes = it.toInt() })
         rules.addView(label(L.t("أكبر مبلغ للصفقة % من الرصيد", "Max stake, % of balance")).startIcon(R.drawable.ic_coins, Ui.MUTED, Tokens.ICON_SM))
         rules.addView(numberStepper(prefs.maxStakePct, 0.5, 0.0) { prefs.maxStakePct = it })
+        rules.addView(label(L.t("تصغير الشارت تلقائياً", "Auto zoom-out of the chart")).startIcon(R.drawable.ic_stats, Ui.MUTED, Tokens.ICON_SM))
+        rules.addView(Ui.segment(c, listOf(L.t("شغّال", "On"), L.t("مطفي", "Off")), if (prefs.autoZoomOut) 0 else 1) { i ->
+            prefs.autoZoomOut = i == 0; reopen = screen.name; recreate()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
+        rules.addView(hint(L.t("أول ما تفتح شارت، الحارس بيصغّره مرة وحدة متل ما بتعمل بإصبعين. ما بيكبس ولا زر.", "When a chart opens, the guard zooms it out once, like your two-finger pinch. It never presses a button.")))
         rules.addView(hint(L.t("إذا المبلغ أكبر، بتتغطى أزرار الشراء والبيع", "If the stake is bigger, Buy and Sell get covered")))
         rules.addView(Ui.para(c, L.t("التغيير ما بيفك قفل شغّال هلأ. كيوتكس بكروم بينعرف لحاله.", "Changing this does not lift a lock that is on now. Quotex in Chrome is found by itself.")).apply {
             setPadding(0, dp(c, Tokens.SPACE_4), 0, 0)

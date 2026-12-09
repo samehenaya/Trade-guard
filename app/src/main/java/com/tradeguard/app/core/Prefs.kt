@@ -18,6 +18,11 @@ class Prefs(context: Context, private val ledger: String? = null) {
         get() = sp.getString("account", LIVE) ?: LIVE
         set(v) = sp.edit().putString("account", v).apply()
 
+    /** Zoom the Quotex chart out once when a chart opens (a view change only). Per account, default on. */
+    var autoZoomOut: Boolean
+        get() = sp.getBoolean(lk("auto_zoom_out"), true)
+        set(v) = sp.edit().putBoolean(lk("auto_zoom_out"), v).apply()
+
     /** Accent colour of each account (Setup > App colours): green, yellow, aster, orbit, terra, nova. */
     var accentLive: String
         get() = sp.getString("accent_live", "green") ?: "green"
@@ -41,7 +46,7 @@ class Prefs(context: Context, private val ledger: String? = null) {
     /** Demo only: delete every demo record (settings stay). Live keys are never touched. */
     fun resetDemo() {
         if (!isDemo) return
-        val keep = setOf("demo_losses_in_row", "demo_streak_lock_min", "demo_max_stake_pct")
+        val keep = setOf("demo_losses_in_row", "demo_streak_lock_min", "demo_max_stake_pct", "demo_auto_zoom_out")
         val e = sp.edit()
         for (k in sp.all.keys) if (k.startsWith("demo_") && k !in keep) e.remove(k)
         e.apply()

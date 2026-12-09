@@ -267,6 +267,7 @@ class ScreenWatcherService : AccessibilityService() {
         TradeScreen.findPair(scan.texts)?.let { pi ->
             lastPair = pi.text.trim()
             pairBottom = pi.bottom
+            pairTop = pi.top
             TradeScreen.findPayout(scan.texts, pi)?.let { lastPayout = it }
         }
         TradeScreen.findStake(scan.texts, screenHeight)?.let { lastStake = it }
@@ -278,6 +279,7 @@ class ScreenWatcherService : AccessibilityService() {
             plusRect = TradeScreen.findPlus(scan.texts, si)?.let { Rect(it.left, it.top, it.right, it.bottom) }
         }
         if (stakeRuleActive(prefs) || TradeScreen.isOtc(lastPair)) ensureTicking()
+        if (box != null && timer != null) maybeZoomOut(prefs, pkg, box, si, now)
         timer?.let {
             if (it != prefs.lastTimerSeconds) prefs.lastTimerSeconds = it
             // Keep the manual field in step with Quotex, so it is right if reading stops later.
@@ -325,6 +327,46 @@ class ScreenWatcherService : AccessibilityService() {
     private var balanceNode: AccessibilityNodeInfo? = null
     private var stakeNode: AccessibilityNodeInfo? = null
     private var pairBottom = -1
+    private var pairTop = -1
+
+    // ---------------- Auto zoom-out ----------------
+    private var zoomKey = ""          // pkg|pair of the chart already zoomed out
+    private var zoomSeenAt = 0L       // when the trade page was last seen (a long gap = a fresh page)
+    private var zoomPendingKey = ""
+    private var zoomPendingSince = 0L
+
+    /**
+     * Once per chart (new pair, or the trade page opened again after 30 s away): one two-finger
+     * pinch in the middle of the chart, like the user's own zoom-out. View only, never a tap on
+     * anything. Waits 1.5 s on the same chart first, and never while glass is up or a trade is starting.
+     */
+    private fun maybeZoomOut(prefs: Prefs, pkg: String, box: TradeScreen.Box, stake: TradeScreen.Item?, now: Long) {
+        if (now - zoomSeenAt > 30_000L) zoomKey = ""
+        zoomSeenAt = now
+        if (!prefs.autoZoomOut) return
+        val key = "$pkg|$lastPair"
+        if (key == zoomKey) return
+        if (key != zoomPendingKey) { zoomPendingKey = key; zoomPendingSince = now; return }
+        if (now - zoomPendingSince < 1_500L) return
+        if (prefs.activeLock() != null || overlay.lockShowing || now < pressUntil + 2_000L || now - lastPressAt < 5_000L) return
+        if (!quotexFrontNow()) return
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.toFloat(); val h = dm.heightPixels
+        // Chart = between the header and the pair row / trade panel, away from every control.
+        val top = (h * 0.16f)
+        val panelTop = listOfNotNull(box.top, stake?.top, pairTop.takeIf { it > h / 2 }).minOrNull() ?: box.top
+        val bottom = panelTop - 40 * dm.density
+        if (bottom - top < 200 * dm.density) return
+        val cy = (top + bottom) / 2f
+        val path1 = android.graphics.Path().apply { moveTo(w * 0.20f, cy); lineTo(w * 0.38f, cy) }
+        val path2 = android.graphics.Path().apply { moveTo(w * 0.72f, cy); lineTo(w * 0.48f, cy) }
+        val g = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path1, 0, 350))
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path2, 0, 350))
+            .build()
+        zoomKey = key
+        try { dispatchGesture(g, null, null) } catch (e: Exception) { }
+    }
 
     /** Fast read: refresh only the balance and stake nodes. false = they are gone, do a full read. */
     private fun fastRead(prefs: Prefs, now: Long): Boolean {
