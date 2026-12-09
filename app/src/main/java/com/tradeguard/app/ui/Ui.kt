@@ -46,6 +46,23 @@ object Ui {
         ORANGE = p("#F5A623", "#C77C00")
     }
 
+    /** Logo yellow (design/tokens.css --c-primary). */
+    val LOGO = Color.parseColor("#FCD535")
+
+    /** The robot logo with blinking eyes. Call [blink] from onResume / onPause. */
+    fun robotLogo(c: Context) = android.widget.ImageView(c).apply {
+        setImageDrawable(c.getDrawable(com.tradeguard.app.R.drawable.robot_blink)!!.mutate().apply { setTint(LOGO) })
+        contentDescription = c.getString(com.tradeguard.app.R.string.app_name)
+    }
+
+    /** Starts or stops the blink. Stays still when the phone's animations are turned off. */
+    fun blink(v: android.widget.ImageView?, on: Boolean) {
+        val d = v?.drawable as? android.graphics.drawable.AnimatedVectorDrawable ?: return
+        val animOff = android.provider.Settings.Global.getFloat(
+            v.context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        if (on && !animOff) d.start() else d.stop()
+    }
+
     /** Tinted vector icon, ready to put next to text or in an ImageView. */
     fun icon(c: Context, res: Int, color: Int, sizeDp: Int = 20): Drawable {
         val d = c.getDrawable(res)!!.mutate()

@@ -43,6 +43,8 @@ jobs:
 
       # A fixed release page so the APK downloads straight to the phone (no zip, no login).
       - name: Publish to "latest" release
+        # A commit message with [no release] still builds and tests, but does not send an update to the phone.
+        if: ${{ !contains(github.event.head_commit.message, '[no release]') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

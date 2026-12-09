@@ -61,6 +61,7 @@ class MainActivity : Activity() {
     private lateinit var trades: TradesScreen
     private lateinit var scroll: ScrollView
     private lateinit var barTitle: TextView
+    private var logo: android.widget.ImageView? = null
     private lateinit var chipDot: View
     private lateinit var chipText: TextView
     private val tabs = HashMap<Screen, TextView>()
@@ -161,9 +162,9 @@ class MainActivity : Activity() {
         val c = this@MainActivity
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(c, 8), dp(c, 8), dp(c, 16), dp(c, 8))
-        addView(android.widget.ImageView(c).apply {
-            setImageResource(R.drawable.ic_launcher)
-        }, LinearLayout.LayoutParams(dp(c, 34), dp(c, 34)).apply { marginStart = dp(c, 8); marginEnd = dp(c, 10) })
+        val robot = Ui.robotLogo(c)
+        logo = robot
+        addView(robot, LinearLayout.LayoutParams(dp(c, 28), dp(c, 28)).apply { marginStart = dp(c, 8); marginEnd = dp(c, 10) })
         barTitle = Ui.text(c, "", 20f, bold = true)
         addView(barTitle, LinearLayout.LayoutParams(0, -2, 1f))
         val chip = row().apply {
@@ -562,11 +563,13 @@ class MainActivity : Activity() {
         super.onResume()
         handler.post(refresher)
         if (latest == null && !updating) checkUpdate(manual = false)
+        Ui.blink(logo, true)
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(refresher)
+        Ui.blink(logo, false)
     }
 
     private fun refresh() {
