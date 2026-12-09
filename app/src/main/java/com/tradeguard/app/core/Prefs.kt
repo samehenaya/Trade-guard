@@ -38,6 +38,15 @@ class Prefs(context: Context, private val ledger: String? = null) {
     /** Key of a per-account record: live keys are the old names, demo keys get "demo_" in front. */
     private fun lk(k: String) = if (account == DEMO) "demo_$k" else k
 
+    /** Demo only: delete every demo record (settings stay). Live keys are never touched. */
+    fun resetDemo() {
+        if (!isDemo) return
+        val keep = setOf("demo_losses_in_row", "demo_streak_lock_min", "demo_max_stake_pct")
+        val e = sp.edit()
+        for (k in sp.all.keys) if (k.startsWith("demo_") && k !in keep) e.remove(k)
+        e.apply()
+    }
+
     /** Demo only: lift the lock and clear the losing streak, so the current settings start fresh. */
     fun unlockDemo() {
         if (!isDemo) return

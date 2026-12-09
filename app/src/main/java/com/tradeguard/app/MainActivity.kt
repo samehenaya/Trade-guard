@@ -51,7 +51,8 @@ class MainActivity : Activity() {
         HOME("الرئيسية", "Home", R.drawable.ic_home),
         TRADES("الصفقات", "Trades", R.drawable.ic_list),
         STATS("الإحصائيات", "Statistics", R.drawable.ic_stats),
-        SETTINGS("الضبط", "Setup", R.drawable.ic_tune);
+        SETTINGS("الضبط", "Setup", R.drawable.ic_tune),
+        MENU("القائمة", "Menu", R.drawable.ic_settings);   // opens the menu sheet (language, theme, update...)
         val title get() = L.t(ar, en)
     }
 
@@ -209,9 +210,6 @@ class MainActivity : Activity() {
         chipDot = Ui.dot(c); chip.addView(chipDot)
         chipText = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED, weight = 500); chip.addView(chipText)
         addView(chip)
-        lateinit var gear: View
-        gear = Ui.iconButton(c, R.drawable.ic_settings, Ui.TEXT) { showQuickMenu(gear) }
-        addView(gear, LinearLayout.LayoutParams(dp(c, Tokens.TOUCH_TARGET), dp(c, Tokens.TOUCH_TARGET)).apply { marginStart = dp(c, Tokens.SPACE_1) })
     }
 
     /** Header dropdown: language, theme, update check, test notification. */
@@ -323,7 +321,10 @@ class MainActivity : Activity() {
                 background = Ui.ripple(c, Ui.rounded(c, Ui.PANEL, Tokens.RADIUS_LG))
                 isClickable = true
                 contentDescription = s.title
-                setOnClickListener { if (screen != s) Ui.tick(this); show(s) }
+                setOnClickListener {
+                    if (s == Screen.MENU) { Ui.tick(this); showQuickMenu(this) }
+                    else { if (screen != s) Ui.tick(this); show(s) }
+                }
             }
             tabs[s] = t
             addView(t, LinearLayout.LayoutParams(0, -2, 1f))
@@ -741,6 +742,25 @@ class MainActivity : Activity() {
         }
         col.addView(colours)
 
+        // Demo only: wipe the demo records to try a new strategy from zero. Live is never touched.
+        if (prefs.isDemo) {
+            val reset = Ui.card(c, L.t("تصفير الديمو", "Reset demo"))
+            reset.addView(Ui.para(c, L.t("بيمسح كل سجلات الديمو: الصفقات والإحصائيات والساعات والرصيد والخسارات والقفل. إعدادات الديمو بتضل. الحقيقي ما بينلمس.",
+                "Wipes all demo records: trades, statistics, hours, balance, losing streak and lock. Demo settings stay. Live is never touched.")))
+            reset.addView(Ui.outline(c, L.t("صفّر الديمو وابدأ من جديد", "Reset demo and start fresh"), Ui.RED) {
+                android.app.AlertDialog.Builder(c)
+                    .setTitle(L.t("تصفير الديمو؟", "Reset demo?"))
+                    .setMessage(L.t("كل سجلات الديمو رح تنمسح وما بترجع.", "All demo records will be deleted. This cannot be undone."))
+                    .setNegativeButton(L.t("لا", "Cancel"), null)
+                    .setPositiveButton(L.t("صفّر", "Reset")) { _, _ ->
+                        Prefs(c, Prefs.DEMO).resetDemo()
+                        toast(L.t("انصفّر الديمو", "Demo reset"))
+                        reopen = screen.name; recreate()
+                    }.show()
+            })
+            col.addView(reset)
+        }
+
         val rules = Ui.card(c, L.t("قواعد الحارس", "Guard rules"))
         fun hint(t: String) = Ui.label(c, t, Ui.TEXT3).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, 0) }
         rules.addView(label(L.t("خسارات ورا بعض بتقفل", "Losses in a row that lock")).startIcon(R.drawable.ic_lock, Ui.MUTED, Tokens.ICON_SM))
@@ -863,6 +883,7 @@ class MainActivity : Activity() {
             Screen.STATS -> stats.refresh()
             Screen.TRADES -> trades.refresh()
             Screen.SETTINGS -> refreshSettings(on)
+            Screen.MENU -> Unit
         }
     }
 
