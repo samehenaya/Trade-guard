@@ -740,7 +740,6 @@ class MainActivity : Activity() {
             }
             colours.addView(rowSw)
         }
-        col.addView(colours)
 
         // Demo only: wipe the demo records to try a new strategy from zero. Live is never touched.
         if (prefs.isDemo) {
@@ -832,6 +831,7 @@ class MainActivity : Activity() {
         advanced.addView(label(L.t("شو شاف بالشاشة:", "What it saw on screen:")))
         diagInfo = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED); advanced.addView(diagInfo)
         col.addView(advanced)
+        col.addView(colours)   // last: matters less than the rules (Sameh)
         return col
     }
 
