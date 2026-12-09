@@ -44,7 +44,7 @@ class ScreenWatcherService : AccessibilityService() {
     private var lastPair = ""
     private var lastPayout = 0
     private var lastStake = Double.NaN
-    private val probed = HashSet<String>()
+    private val probed = HashMap<String, Long>()   // package -> last probe time
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var overlay: GlassOverlay
@@ -199,12 +199,16 @@ class ScreenWatcherService : AccessibilityService() {
 
         val now = SystemClock.elapsedRealtime()
         if (!watched && !isBrowser) {
-            // One-time probe of a newly opened app: does it show "Quotex" on screen?
-            if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || pkg in probed) return
-            probed.add(pkg)
+            // Probe a newly opened app (again every 15 s while it changes): is it Quotex?
+            if (now - (probed[pkg] ?: -100_000L) < 15_000L) return
+            probed[pkg] = now
             val root = appRoot() ?: return
             if (root.packageName?.toString() != pkg) return
-            if (!treeMentions(root, keywords)) return
+            // Quotex = its name on screen, or its trade panel (Buy/Sell + Timer), e.g. the Quotex app.
+            val ps = Scan(); collect(root, ps, 0)
+            val h = resources.displayMetrics.heightPixels
+            val pb = TradeScreen.findButtons(ps.texts, h, TradeScreen.words(prefs.buttonWords))
+            if (!ps.mentionsKeyword(keywords) && (pb == null || TradeScreen.findTimerSeconds(ps.texts, h, pb) == null)) return
             prefs.watchedPackages = prefs.watchedPackages + pkg
             watched = true
         }
@@ -231,6 +235,7 @@ class ScreenWatcherService : AccessibilityService() {
             if (!isQuotexPage) return
         }
         quotexPkg = pkg
+        if (prefs.activeLock() != null) ensureTicking()
 
         if (box != null) buttons = Rect(box.left, box.top, box.right, box.bottom)
         if (box != null) prefs.buttonsSeenAt = System.currentTimeMillis()
@@ -433,7 +438,19 @@ class ScreenWatcherService : AccessibilityService() {
         handler.post(tickRunnable)
     }
 
+    /** Never let one bad tick stop the glass: log the error and keep going. */
     private fun tick() {
+        try { tickInner() } catch (e: Throwable) {
+            try {
+                Prefs(this).glassDiag = clock(System.currentTimeMillis()) + " · tick error: " + e.javaClass.simpleName + " " + (e.message ?: "").take(150)
+                lastDiagAt = SystemClock.elapsedRealtime()
+            } catch (x: Throwable) { }
+            ticking = true
+            handler.postDelayed(tickRunnable, 1000L)
+        }
+    }
+
+    private fun tickInner() {
         ticking = false
         L.load(this)
         com.tradeguard.app.ui.Ui.load(this)
@@ -566,7 +583,8 @@ class ScreenWatcherService : AccessibilityService() {
         val pkg = root.packageName?.toString() ?: return overlay.lockShowing
         lastFrontPkg = pkg
         if (pkg == packageName) { lastFrontWhy = "own app"; return false }
-        if (isBrowser(pkg)) {
+        if (!isBrowser(pkg) && (pkg == quotexPkg || pkg in prefs.watchedPackages)) { lastFrontWhy = "app"; return true }
+        run {
             val now = SystemClock.elapsedRealtime()
             if (pkg == quotexPagePkg && quotexPageAt > 0 && now - quotexPageAt < PAGE_FRESH_MS) { lastFrontWhy = "page fresh"; return true }
             // Chrome does not always send events (a still page, or our glass on top), so look ourselves.
@@ -584,8 +602,6 @@ class ScreenWatcherService : AccessibilityService() {
             if (isQuotex && box != null) buttons = Rect(box.left, box.top, box.right, box.bottom)
             return isQuotex
         }
-        lastFrontWhy = "app"
-        return pkg == quotexPkg || pkg in prefs.watchedPackages
     }
 
     private fun pressArea(): Rect {

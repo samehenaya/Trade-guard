@@ -433,7 +433,9 @@ class MainActivity : Activity() {
                 changeText.setTextColor(Ui.MUTED)
             }
         }
-        setMeter(if (goal > 0) (made / goal).coerceIn(0.0, 1.0).toFloat() else 0f, 0f)
+        val goalLock = lock?.reason == DayGuard.GOAL
+        if (goalLock) midLabel.text = L.t("وصلت الهدف", "Goal reached")
+        setMeter(if (goalLock) 1f else if (goal > 0) (made / goal).coerceIn(0.0, 1.0).toFloat() else 0f, 0f)
 
         val maxStake = DayGuard.maxStake(prefs.effectiveBalance, prefs.maxStakePct)
         tradeChip.text = if (maxStake.isNaN()) L.t("حد المبلغ —", "Max stake —") else L.t("حد المبلغ ${money(maxStake)}", "Max stake ${money(maxStake)}")
@@ -448,7 +450,7 @@ class MainActivity : Activity() {
         rulesNote.text = L.t(
             "القواعد: هدف اليوم ${trim(goal)}% بيقفل لآخر اليوم. $nLoss خسارات ورا بعض بتقفل ${prefs.streakLockMinutes} دقيقة. المبلغ ما بيزيد عن ${trim(prefs.maxStakePct)}% من الرصيد، وصفقة وحدة بنفس الوقت.",
             "Rules: daily goal ${trim(goal)}% locks until the end of the day. $nLoss losses in a row lock for ${prefs.streakLockMinutes} min. Stake at most ${trim(prefs.maxStakePct)}% of the balance, one trade at a time.",
-        )
+        ) + if (locked) "\n\n" + L.t("فحص الزجاج: ", "Glass check: ") + prefs.glassDiag.ifEmpty { "-" } else ""
     }
 
     private fun pctS(v: Double) = String.format(Locale.US, "%.1f%%", v)
