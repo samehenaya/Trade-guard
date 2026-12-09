@@ -380,7 +380,7 @@ class MainActivity : Activity() {
         val n = Notifier.canNotify(this)
         when {
             !on -> banner(L.t("مراقب الشاشة مطفي. الحماية مش شغّالة.", "Screen watcher is off. Protection is not working."), L.t("تشغيل", "Turn on")) {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                openServiceSettings()
             }
             !n -> banner(L.t("الإشعارات ممنوعة.", "Notifications are blocked."), L.t("سماح", "Allow")) {
                 if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -496,7 +496,7 @@ class MainActivity : Activity() {
 
         val perms = Ui.card(c, L.t("الصلاحيات", "Permissions"))
         serviceDot = Ui.dot(c); serviceText = Ui.text(c, "", Ui.T.BODY)
-        serviceLink = Ui.link(c, L.t("تشغيل", "Turn on")) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        serviceLink = Ui.link(c, L.t("تشغيل", "Turn on")) { openServiceSettings() }
         perms.addView(statusRow(serviceDot, serviceText, serviceLink))
         notifDot = Ui.dot(c); notifText = Ui.text(c, "", Ui.T.BODY)
         notifLink = Ui.link(c, L.t("سماح", "Allow")) {
@@ -682,6 +682,19 @@ class MainActivity : Activity() {
     }
 
     // ================= Helpers =================
+
+    /** Opens the guard's own accessibility page (the one Settings search finds), else the accessibility list. */
+    private fun openServiceSettings() {
+        toast(L.t("شغّل المفتاح. إذا طلعت شاشة تحذير، استنى العداد واكبس موافق.", "Turn the switch on. If a warning screen shows, wait for the countdown and tap OK."))
+        val comp = ComponentName(this, ScreenWatcherService::class.java).flattenToString()
+        val tries = listOf(
+            Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra(Intent.EXTRA_COMPONENT_NAME, comp),
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).putExtra(":settings:fragment_args_key", comp),
+        )
+        for (i in tries) {
+            try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (e: Exception) { }
+        }
+    }
 
     private fun isServiceEnabled(): Boolean {
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
