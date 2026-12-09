@@ -102,6 +102,14 @@
   --c-live: #22C55E;              /* [A] live accent: buttons, active tab, icons, strip */
   --c-on-live: #07170D;           /* [A] text on live green */
   --c-live-soft: rgba(34, 197, 94, 0.14); /* [A] selected segment / soft badge on live */
+  /* Accent choices for Live / Demo (Setup > App colours). Two shades each: on dark, on ivory.
+     Aster, Orbit, Terra, Nova sampled from Sameh's reference (coin icons), lifted for dark. */
+  --c-acc-green: #22C55E;   --c-acc-green-l: #15803D;
+  --c-acc-yellow: #FCD535;  --c-acc-yellow-l: #D9A400;
+  --c-acc-aster: #9B87D1;   --c-acc-aster-l: #64518F;
+  --c-acc-orbit: #E0866B;   --c-acc-orbit-l: #C6684E;
+  --c-acc-terra: #4DB39C;   --c-acc-terra-l: #338D7A;
+  --c-acc-nova: #B9A6DB;    --c-acc-nova-l: #8E79AB;
 }
 
 /* ---------- Dark theme (default) ---------- */
@@ -131,7 +139,7 @@
   --c-skeleton: #2B3139;
   --c-nav-active: #FCD535;        /* [A] active bottom tab */
   --c-switch-off: #2B3139;        /* [A] */
-  --c-hero: #1E2329;              /* [A] hero card = normal card on dark */
+  --c-hero: #232836;              /* [A] hero card: a little lifted from the cards on dark */
   --c-on-hero: #EAECEF;
   --c-on-hero-2: #848E9C;
   --shadow-none: none;
@@ -152,10 +160,10 @@
   --c-border-strong: #D6CFC3;     /* [A] */
   --c-text-1: #241F2E;            /* [A] deep plum-ink text */
   --c-text-strong: #1A1622;
-  --c-text-2: #7C7685;            /* [A] calm muted */
-  --c-text-3: #B3ADB9;            /* [A] */
+  --c-text-2: #5F5968;            /* [A] calm muted, AA on ivory */
+  --c-text-3: #857F8E;            /* [A] hints, still readable */
   --c-primary-disabled: #EFEAE1;
-  --c-warn: #C08A00;              /* [A] readable on ivory */
+  --c-warn: #8F6200;              /* [A] dark amber: readable on ivory */
   --c-overlay: rgba(36, 31, 46, 0.35);
   --c-glass: rgba(11, 14, 17, 0.62);
   --c-scrim-strong: rgba(11, 14, 17, 0.88);

@@ -38,13 +38,41 @@ object Ui {
     val ORANGE get() = p.warn
     // Account theme: LIVE = green accent, DEMO = yellow accent (the old primary). Numbers keep up/down.
     var demo = false; private set
-    val PRIMARY get() = if (demo) p.primary else p.live
-    val ON_PRIMARY get() = if (demo) p.onPrimary else p.onLive
+    private var accKey = "green"
+    /** Choices for Setup > App colours (Live and Demo each pick one). */
+    val ACCENTS = listOf("green", "yellow", "aster", "orbit", "terra", "nova")
+
+    /** An accent colour, in the shade that reads well on the current theme. */
+    fun accent(key: String): Int = when (key) {
+        "yellow" -> if (dark) p.accYellow else p.accYellowL
+        "aster" -> if (dark) p.accAster else p.accAsterL
+        "orbit" -> if (dark) p.accOrbit else p.accOrbitL
+        "terra" -> if (dark) p.accTerra else p.accTerraL
+        "nova" -> if (dark) p.accNova else p.accNovaL
+        else -> if (dark) p.accGreen else p.accGreenL
+    }
+
+    /** Dark text on light accents (yellow, green), white on the others. */
+    fun onAccent(color: Int): Int {
+        val l = (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255.0
+        return if (l > 0.6) p.onPrimary else p.onColor
+    }
+
+    fun soft(color: Int, alpha: Int = 0x33) = (color and 0x00FFFFFF) or (alpha shl 24)
+
+    /** Accent of an account ("live" / "demo"), from the saved choice. */
+    fun accentFor(c: Context, account: String): Int {
+        val pr = com.tradeguard.app.core.Prefs(c)
+        return accent(if (account == com.tradeguard.app.core.Prefs.DEMO) pr.accentDemo else pr.accentLive)
+    }
+
+    val PRIMARY get() = accent(accKey)
+    val ON_PRIMARY get() = onAccent(PRIMARY)
     val ON_COLOR get() = p.onColor
-    val PRIMARY_SOFT get() = if (demo) p.primarySoft else p.liveSoft
+    val PRIMARY_SOFT get() = soft(PRIMARY, if (dark) 0x2E else 0x26)
     val UP_SOFT get() = p.upSoft
     val DOWN_SOFT get() = p.downSoft
-    val NAV_ACTIVE get() = if (demo) p.navActive else p.live
+    val NAV_ACTIVE get() = PRIMARY
     val GLASS get() = p.glass
     val HERO get() = p.hero             // dark card for the main number (ivory theme)
     val ON_HERO get() = p.onHero
@@ -75,7 +103,9 @@ object Ui {
     fun load(c: Context) {
         dark = com.tradeguard.app.core.Prefs(c).darkTheme
         p = if (dark) Tokens.DARK else Tokens.LIGHT
-        demo = com.tradeguard.app.core.Prefs(c).viewAccount == com.tradeguard.app.core.Prefs.DEMO
+        val pr = com.tradeguard.app.core.Prefs(c)
+        demo = pr.viewAccount == com.tradeguard.app.core.Prefs.DEMO
+        accKey = if (demo) pr.accentDemo else pr.accentLive
     }
 
     // ---------------- Fonts: IBM Plex Sans + IBM Plex Sans Arabic, 400 / 500 / 600 ----------------
@@ -105,6 +135,8 @@ object Ui {
     /** The robot logo with blinking eyes. Call [blink] from onResume / onPause. */
     fun robotLogo(c: Context) = android.widget.ImageView(c).apply {
         setImageDrawable(c.getDrawable(R.drawable.robot_blink)!!.mutate().apply { setTint(LOGO) })
+        // On ivory the yellow robot sits on a dark tile, so it keeps its contrast.
+        if (!dark) { background = rounded(c, HERO, Tokens.RADIUS_MD); val g = dp(c, 5); setPadding(g, g, g, g) }
         contentDescription = c.getString(R.string.app_name)
     }
 
@@ -262,7 +294,7 @@ object Ui {
     fun segment(c: Context, labels: List<String>, chosen: Int, icons: List<Int> = emptyList(), onPick: (Int) -> Unit) =
         LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = rounded(c, FIELD, Tokens.RADIUS_MD)
+            background = rounded(c, FIELD, Tokens.RADIUS_PILL)
             val g = dp(c, Tokens.SPACE_1)
             setPadding(g, g, g, g)
             labels.forEachIndexed { i, s ->
@@ -273,7 +305,7 @@ object Ui {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
                     minimumHeight = dp(c, Tokens.CONTROL_H_MD - 4)
-                    background = if (on) rounded(c, PRIMARY_SOFT, Tokens.RADIUS_SM, PRIMARY) else null
+                    background = if (on) rounded(c, PRIMARY_SOFT, Tokens.RADIUS_PILL, PRIMARY) else null
                     isClickable = true
                     contentDescription = s
                     setOnClickListener { if (!on) { tick(this); onPick(i) } }

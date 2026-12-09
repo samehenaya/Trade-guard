@@ -18,6 +18,14 @@ class Prefs(context: Context, private val ledger: String? = null) {
         get() = sp.getString("account", LIVE) ?: LIVE
         set(v) = sp.edit().putString("account", v).apply()
 
+    /** Accent colour of each account (Setup > App colours): green, yellow, aster, orbit, terra, nova. */
+    var accentLive: String
+        get() = sp.getString("accent_live", "green") ?: "green"
+        set(v) = sp.edit().putString("accent_live", v).apply()
+    var accentDemo: String
+        get() = sp.getString("accent_demo", "yellow") ?: "yellow"
+        set(v) = sp.edit().putString("accent_demo", v).apply()
+
     /** Which account the app screens show (header dropdown). */
     var viewAccount: String
         get() = sp.getString("view_account", LIVE) ?: LIVE
@@ -219,8 +227,10 @@ class Prefs(context: Context, private val ledger: String? = null) {
             }
             e.remove(KEY_WATCHED).putBoolean("rules_v6", true).apply()
         }
+        // v8 (Sameh): dark is the main theme again; ivory stays as the light option.
+        if (!sp.getBoolean("rules_v8", false)) sp.edit().putBoolean("dark_theme", true).putBoolean("rules_v8", true).apply()
         // v7: the calm ivory theme is the default now (dark stays in the menu).
-        if (!sp.getBoolean("rules_v7", false)) sp.edit().putBoolean("dark_theme", false).putBoolean("rules_v7", true).apply()
+        // (v7 is replaced by v8.)
         // v4: max stake 2% of the balance.
         if (!sp.getBoolean("rules_v4", false)) {
             putDouble("max_stake_pct", 2.0)
@@ -307,7 +317,7 @@ class Prefs(context: Context, private val ledger: String? = null) {
         set(v) = sp.edit().putLong("notified_update", v).apply()
 
     var darkTheme: Boolean
-        get() = sp.getBoolean("dark_theme", false)
+        get() = sp.getBoolean("dark_theme", true)
         set(v) = sp.edit().putBoolean("dark_theme", v).apply()
 
     /** Every hour of the last days, see HourLog. */

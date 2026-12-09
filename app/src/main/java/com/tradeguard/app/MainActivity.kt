@@ -181,7 +181,8 @@ class MainActivity : Activity() {
         for (p in pages.values) pageHolder.addView(p, FrameLayout.LayoutParams(-1, -2))
 
         setContentView(root)
-        show(Screen.HOME)
+        show(reopen?.let { n -> Screen.values().firstOrNull { it.name == n } } ?: Screen.HOME)
+        reopen = null
     }
 
     // ================= Shell =================
@@ -367,7 +368,7 @@ class MainActivity : Activity() {
     private fun setView(acc: String) {
         if (acc == prefs.account) return
         prefs.viewAccount = acc
-        recreate()
+        reopen = screen.name; recreate()
     }
 
     private lateinit var statusChip: LinearLayout
@@ -398,7 +399,7 @@ class MainActivity : Activity() {
     private var accountKey = ""
 
     /** Account colour: Live = yellow (real money), Demo = blue. */
-    private fun accColor(acc: String) = if (acc == Prefs.DEMO) Tokens.DARK.primary else Tokens.DARK.live
+    private fun accColor(acc: String) = Ui.accentFor(this, acc)
 
     /**
      * Live | Demo toggle under the header: one tap switches every tab. A dot marks the account
@@ -414,7 +415,7 @@ class MainActivity : Activity() {
         accountBar.removeAllViews()
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = Ui.rounded(this@MainActivity, Ui.FIELD, Tokens.RADIUS_MD)
+            background = Ui.rounded(this@MainActivity, Ui.FIELD, Tokens.RADIUS_PILL)
             val g = dp(this@MainActivity, Tokens.SPACE_1)
             setPadding(g, g, g, g)
         }
@@ -425,16 +426,18 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 minimumHeight = dp(this@MainActivity, Tokens.CONTROL_H_MD - 4)
-                background = if (on) Ui.rounded(this@MainActivity, col, Tokens.RADIUS_SM) else null
+                background = if (on) Ui.rounded(this@MainActivity, col, Tokens.RADIUS_PILL) else null
                 isClickable = true
                 contentDescription = label
                 setOnClickListener { if (!on) { Ui.tick(this); setView(acc) } }
             }
-            if (acc == watching) cell.addView(View(this).apply {
-                background = Ui.rounded(this@MainActivity, if (!on) col else if (acc == Prefs.DEMO) Tokens.DARK.onPrimary else Tokens.DARK.onLive, Tokens.RADIUS_PILL)
-            }, LinearLayout.LayoutParams(dp(this, 8), dp(this, 8)).apply { marginEnd = dp(this@MainActivity, Tokens.SPACE_2) })
-            val fg = if (!on) Ui.MUTED else if (acc == Prefs.DEMO) Tokens.DARK.onPrimary else Tokens.DARK.onLive
+            val fg = if (!on) Ui.MUTED else Ui.onAccent(col)
             cell.addView(Ui.text(this, label, Ui.T.BODY_SM, fg, weight = if (on) 700 else 500))
+            // The account Quotex shows now = the one the guard applies: say it in words.
+            if (acc == watching) cell.addView(Ui.text(this, L.t("مفتوح بكيوتكس", "on Quotex"), Ui.T.MICRO, fg, weight = 500).apply {
+                background = Ui.rounded(this@MainActivity, if (on) Ui.soft(fg, 0x22) else Ui.soft(col, 0x2E), Tokens.RADIUS_PILL)
+                setPadding(dp(this@MainActivity, 6), dp(this@MainActivity, 1), dp(this@MainActivity, 6), dp(this@MainActivity, 1))
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(this@MainActivity, Tokens.SPACE_2) })
             box.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
         }
         accountBar.addView(box, LinearLayout.LayoutParams(-1, -2))
@@ -548,6 +551,14 @@ class MainActivity : Activity() {
     /** Hero card is dark on ivory: plain text colours become the light ones (red/green/orange stay). */
     private fun heroize(v: View) {
         if (Ui.dark) return
+        if (v === heroCard) {
+            staleLine.background = Ui.rounded(this, 0x1FFFFFFF, Tokens.RADIUS_MD)
+            staleLine.setTextColor(0xFFF0B90B.toInt())
+            for (i in 0 until heroDots.childCount) {
+                val d = heroDots.getChildAt(i).background as android.graphics.drawable.GradientDrawable
+                d.setColor(if (i < (prefs.dayState.lossStreak)) Ui.RED else 0x33FFFFFF)
+            }
+        }
         when (v) {
             is TextView -> when (v.currentTextColor) {
                 Ui.TEXT -> v.setTextColor(Ui.ON_HERO)
@@ -702,6 +713,33 @@ class MainActivity : Activity() {
     private fun settingsPage(): LinearLayout {
         val c = this
         val col = page()
+
+        // App colours: the accent of Live and of Demo, each from the same six choices.
+        val colours = Ui.card(c, L.t("ألوان التطبيق", "App colours"))
+        for ((acc, title) in listOf(Prefs.LIVE to L.t("لون الحقيقي", "Live colour"), Prefs.DEMO to L.t("لون الديمو", "Demo colour"))) {
+            colours.addView(label(title))
+            val chosen = if (acc == Prefs.DEMO) Prefs(c).accentDemo else Prefs(c).accentLive
+            val rowSw = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(c, Tokens.SPACE_2), 0, dp(c, Tokens.SPACE_3)) }
+            for (key in Ui.ACCENTS) {
+                val col = Ui.accent(key)
+                val sw = View(c).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(col)
+                        if (key == chosen) setStroke(dp(c, 3), Ui.TEXT)
+                    }
+                    contentDescription = key
+                    isClickable = true
+                    setOnClickListener {
+                        Ui.tick(this)
+                        if (acc == Prefs.DEMO) Prefs(c).accentDemo = key else Prefs(c).accentLive = key
+                        reopen = screen.name; recreate()
+                    }
+                }
+                rowSw.addView(sw, LinearLayout.LayoutParams(dp(c, 36), dp(c, 36)).apply { marginEnd = dp(c, Tokens.SPACE_3) })
+            }
+            colours.addView(rowSw)
+        }
+        col.addView(colours)
 
         val rules = Ui.card(c, L.t("قواعد الحارس", "Guard rules"))
         fun hint(t: String) = Ui.label(c, t, Ui.TEXT3).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, 0) }
@@ -1031,4 +1069,9 @@ class MainActivity : Activity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     private fun trim(d: Double) = if (d % 1.0 == 0.0) d.toLong().toString() else d.toString()
+
+    companion object {
+        /** Tab to show again after the screen is rebuilt for new colours / account. */
+        private var reopen: String? = null
+    }
 }
