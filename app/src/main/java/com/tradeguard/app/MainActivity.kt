@@ -157,8 +157,19 @@ class MainActivity : Activity() {
         pageHolder = FrameLayout(c)
         scroll.addView(pageHolder)
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        content.addView(Ui.divider(c))
-        content.addView(bottomBar())
+        // Floating tab bar: a rounded card above the page, soft pill on the chosen tab.
+        val navWrap = FrameLayout(c).apply {
+            setBackgroundColor(Ui.BG)
+            val m = dp(c, Tokens.SPACE_3)
+            setPadding(m, dp(c, Tokens.SPACE_1), m, m)
+        }
+        navWrap.addView(bottomBar().apply {
+            background = Ui.rounded(c, Ui.PANEL, Tokens.RADIUS_XL, Ui.STROKE)
+            elevation = dp(c, 6).toFloat()
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            val g = dp(c, Tokens.SPACE_1); setPadding(g, g, g, g)
+        }, FrameLayout.LayoutParams(-1, -2))
+        content.addView(navWrap)
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
 
         pages[Screen.HOME] = homePage()
@@ -308,7 +319,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 compoundDrawablePadding = dp(c, Tokens.SPACE_1)
                 setPadding(0, dp(c, Tokens.SPACE_2), 0, dp(c, Tokens.SPACE_2))
-                background = Ui.ripple(c, Ui.rounded(c, Ui.BAR, Tokens.RADIUS_LG))
+                background = Ui.ripple(c, Ui.rounded(c, Ui.PANEL, Tokens.RADIUS_LG))
                 isClickable = true
                 contentDescription = s.title
                 setOnClickListener { if (screen != s) Ui.tick(this); show(s) }
@@ -534,6 +545,18 @@ class MainActivity : Activity() {
 
     private fun chip() = Ui.chip(this)
 
+    /** Hero card is dark on ivory: plain text colours become the light ones (red/green/orange stay). */
+    private fun heroize(v: View) {
+        if (Ui.dark) return
+        when (v) {
+            is TextView -> when (v.currentTextColor) {
+                Ui.TEXT -> v.setTextColor(Ui.ON_HERO)
+                Ui.MUTED, Ui.TEXT3 -> v.setTextColor(Ui.ON_HERO_2)
+            }
+            is android.view.ViewGroup -> for (i in 0 until v.childCount) heroize(v.getChildAt(i))
+        }
+    }
+
     private fun refreshHome(on: Boolean, now: Long, zone: ZoneId) {
         val lock = prefs.activeLock(now)
         demoUnlock.visibility = if (prefs.isDemo && (lock != null || prefs.dayState.lossStreak > 0)) View.VISIBLE else View.GONE
@@ -577,7 +600,7 @@ class MainActivity : Activity() {
             lockBadge.text = L.t("مقفول", "Locked")
             Ui.style(lockBadge, "primary")
             lockBadge.startIcon(R.drawable.ic_lock, Ui.ON_PRIMARY, Tokens.ICON_SM, Tokens.SPACE_1)
-            heroCard.background = Ui.rounded(this, Ui.PANEL, Tokens.RADIUS_LG, Ui.ORANGE)
+            heroCard.background = Ui.rounded(this, Ui.HERO, Tokens.RADIUS_XL, Ui.ORANGE)
             Ui.setIconBadge(statusIcon, R.drawable.ic_lock, Ui.ORANGE, Ui.PRIMARY_SOFT)
             val why = when (l.reason) {
                 HourGuard.TP -> L.t("وصلت ربح الساعة", "Hour profit reached")
@@ -602,7 +625,7 @@ class MainActivity : Activity() {
             lockBadge.text = L.t("مفتوح", "Open")
             Ui.style(lockBadge, "up")
             lockBadge.startIcon(R.drawable.ic_lock_open, Ui.GREEN, Tokens.ICON_SM, Tokens.SPACE_1)
-            heroCard.background = Ui.rounded(this, Ui.PANEL, Tokens.RADIUS_LG, Ui.STROKE)
+            heroCard.background = Ui.rounded(this, Ui.HERO, Tokens.RADIUS_XL, if (Ui.dark) Ui.STROKE else Ui.HERO)
             if (alive) {
                 Ui.setIconBadge(statusIcon, R.drawable.ic_shield, Ui.GREEN, Ui.UP_SOFT)
                 statusTitle.text = L.t("الحارس عم يراقب", "Guard is watching")
@@ -649,6 +672,7 @@ class MainActivity : Activity() {
             (streakDots.getChildAt(i).background as android.graphics.drawable.GradientDrawable).setColor(if (i < streak) Ui.RED else Ui.STROKE_STRONG)
         }
 
+        heroize(heroCard)
         homeStats.refresh()
         rulesNote.text = L.t(
             "$nLoss خسارات ورا بعض بتقفل كيوتكس ${prefs.streakLockMinutes} دقيقة. المبلغ ما بيزيد عن ${trim(prefs.maxStakePct)}% من الرصيد، وصفقة وحدة بنفس الوقت.",

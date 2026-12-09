@@ -46,6 +46,9 @@ object Ui {
     val DOWN_SOFT get() = p.downSoft
     val NAV_ACTIVE get() = if (demo) p.navActive else p.live
     val GLASS get() = p.glass
+    val HERO get() = p.hero             // dark card for the main number (ivory theme)
+    val ON_HERO get() = p.onHero
+    val ON_HERO_2 get() = p.onHero2
     val SCRIM get() = p.scrimStrong
 
     /** Type scale (sp), from the tokens. */
@@ -170,6 +173,7 @@ object Ui {
     fun card(c: Context, title: String? = null): LinearLayout = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
         background = rounded(c, PANEL, Tokens.RADIUS_LG, STROKE)
+        if (!dark) { elevation = dp(c, 1).toFloat(); outlineProvider = android.view.ViewOutlineProvider.BACKGROUND }
         val s = dp(c, Tokens.SPACE_4)
         setPadding(s, s, s, s)
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_3) }
@@ -191,7 +195,7 @@ object Ui {
         minHeight = dp(c, Tokens.CONTROL_H_LG)
         val s = dp(c, Tokens.SPACE_6)
         setPadding(s, 0, s, 0)
-        background = ripple(c, rounded(c, color, Tokens.RADIUS_LG))
+        background = ripple(c, rounded(c, color, Tokens.RADIUS_PILL))
         isClickable = true
         setOnClickListener { onClick() }
     }
@@ -206,7 +210,7 @@ object Ui {
         minHeight = dp(c, Tokens.CONTROL_H_MD)
         val s = dp(c, Tokens.SPACE_4)
         setPadding(s, dp(c, Tokens.SPACE_2), s, dp(c, Tokens.SPACE_2))
-        background = ripple(c, rounded(c, FIELD, Tokens.RADIUS_LG))
+        background = ripple(c, rounded(c, FIELD, Tokens.RADIUS_PILL))
         isClickable = true
         setOnClickListener { onClick() }
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) }

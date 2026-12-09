@@ -219,6 +219,8 @@ class Prefs(context: Context, private val ledger: String? = null) {
             }
             e.remove(KEY_WATCHED).putBoolean("rules_v6", true).apply()
         }
+        // v7: the calm ivory theme is the default now (dark stays in the menu).
+        if (!sp.getBoolean("rules_v7", false)) sp.edit().putBoolean("dark_theme", false).putBoolean("rules_v7", true).apply()
         // v4: max stake 2% of the balance.
         if (!sp.getBoolean("rules_v4", false)) {
             putDouble("max_stake_pct", 2.0)
@@ -305,7 +307,7 @@ class Prefs(context: Context, private val ledger: String? = null) {
         set(v) = sp.edit().putLong("notified_update", v).apply()
 
     var darkTheme: Boolean
-        get() = sp.getBoolean("dark_theme", true)
+        get() = sp.getBoolean("dark_theme", false)
         set(v) = sp.edit().putBoolean("dark_theme", v).apply()
 
     /** Every hour of the last days, see HourLog. */

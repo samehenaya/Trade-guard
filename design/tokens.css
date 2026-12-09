@@ -54,11 +54,12 @@
 
   /* ---------- Radius [S] (sheet 16 = [F]) ---------- */
   --radius-xs: 2px;   /* micro tags */
-  --radius-sm: 4px;   /* inputs, small chips, trade buttons */
-  --radius-md: 6px;
-  --radius-lg: 8px;   /* buttons, cards, tabs */
-  --radius-xl: 12px;  /* large cards, sheets */
-  --radius-sheet: 16px;
+  /* Softer, rounder shapes (Sameh's calm reference, 2026-12-09). */
+  --radius-sm: 8px;   /* inputs, small chips, trade buttons */
+  --radius-md: 12px;
+  --radius-lg: 18px;  /* cards, tabs */
+  --radius-xl: 24px;  /* large cards, sheets, floating tab bar */
+  --radius-sheet: 24px;
   --radius-pill: 9999px;
 
   /* ---------- Sizes ---------- */
@@ -130,6 +131,9 @@
   --c-skeleton: #2B3139;
   --c-nav-active: #FCD535;        /* [A] active bottom tab */
   --c-switch-off: #2B3139;        /* [A] */
+  --c-hero: #1E2329;              /* [A] hero card = normal card on dark */
+  --c-on-hero: #EAECEF;
+  --c-on-hero-2: #848E9C;
   --shadow-none: none;
   --shadow-1: 0 8px 24px -8px rgba(0, 0, 0, 0.20);   /* [S] standard */
   --shadow-2: 0 16px 32px -16px rgba(0, 0, 0, 0.30); /* [S] elevated: sheets, menus */
@@ -139,32 +143,36 @@
 /* ---------- Light theme ---------- */
 [data-theme="light"] {
   color-scheme: light;
-  --c-bg: #FFFFFF;                /* [S] */
-  --c-surface-1: #FAFAFA;         /* [S] */
-  --c-surface-2: #FFFFFF;         /* [A] cards sit on white, separated by border */
-  --c-surface-3: #F5F5F5;         /* [S] muted inputs, secondary button */
-  --c-border: #EAECEF;            /* [S] */
-  --c-border-strong: #CDD1D6;     /* [S] */
-  --c-text-1: #181A20;            /* [S] brief said #1E2329 */
-  --c-text-strong: #181A20;
-  --c-text-2: #707A8A;            /* [S] */
-  --c-text-3: #CDD1D6;            /* [F] disabled text not found; reuses border-strong */
-  --c-primary-disabled: #F5F5F5;  /* [F] not found */
-  --c-warn: #C99400;              /* [F] brief's pressed yellow; readable on white */
-  --c-overlay: rgba(0, 0, 0, 0.4);
+  /* Ivory theme (default since 2026-12-09): warm off-white page, white cards, calm muted text. */
+  --c-bg: #F4F0E8;                /* [A] ivory page */
+  --c-surface-1: #F4F0E8;         /* [A] app bar sits on the page colour */
+  --c-surface-2: #FFFFFF;         /* [A] white cards */
+  --c-surface-3: #EFEAE1;         /* [A] inputs, secondary buttons, nested boxes */
+  --c-border: #E8E2D8;            /* [A] soft hairline */
+  --c-border-strong: #D6CFC3;     /* [A] */
+  --c-text-1: #241F2E;            /* [A] deep plum-ink text */
+  --c-text-strong: #1A1622;
+  --c-text-2: #7C7685;            /* [A] calm muted */
+  --c-text-3: #B3ADB9;            /* [A] */
+  --c-primary-disabled: #EFEAE1;
+  --c-warn: #C08A00;              /* [A] readable on ivory */
+  --c-overlay: rgba(36, 31, 46, 0.35);
   --c-glass: rgba(11, 14, 17, 0.62);
   --c-scrim-strong: rgba(11, 14, 17, 0.88);
-  --c-up-soft: rgba(14, 203, 129, 0.12);
+  --c-up-soft: rgba(14, 203, 129, 0.14);
   --c-down-soft: rgba(246, 70, 93, 0.12);
-  --c-primary-soft: rgba(252, 213, 53, 0.20);
+  --c-primary-soft: rgba(252, 213, 53, 0.28);
   --c-info-soft: rgba(59, 130, 246, 0.10);
   --c-chart-grid: var(--c-border);
-  --c-skeleton: #EAECEF;
-  --c-nav-active: #181A20;        /* [A] yellow on white is unreadable; dark text instead */
-  --c-switch-off: #CDD1D6;        /* [A] */
+  --c-skeleton: #EFEAE1;
+  --c-nav-active: #241F2E;        /* [A] */
+  --c-switch-off: #D6CFC3;
+  --c-hero: #2A2438;              /* [A] dark plum card for the main number */
+  --c-on-hero: #FFFFFF;
+  --c-on-hero-2: #B9B2C6;         /* [A] muted text on the hero card */
   --shadow-none: none;
-  --shadow-1: 0 3px 5px 0 rgba(32, 32, 37, 0.05);    /* [S] */
-  --shadow-2: 0 8px 24px -8px rgba(32, 32, 37, 0.12);/* [F] */
+  --shadow-1: 0 3px 5px 0 rgba(36, 31, 46, 0.05);
+  --shadow-2: 0 8px 24px -8px rgba(36, 31, 46, 0.12);
   --focus-ring: 0 0 0 2px rgba(59, 130, 246, 0.50);
 }
 

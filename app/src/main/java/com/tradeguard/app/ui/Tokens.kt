@@ -38,6 +38,9 @@ object Tokens {
         val skeleton: Int,
         val navActive: Int,
         val switchOff: Int,
+        val hero: Int,
+        val onHero: Int,
+        val onHero2: Int,
     )
 
     val DARK = Palette(
@@ -75,6 +78,9 @@ object Tokens {
         skeleton = 0xFF2B3139.toInt(),
         navActive = 0xFFFCD535.toInt(),
         switchOff = 0xFF2B3139.toInt(),
+        hero = 0xFF1E2329.toInt(),
+        onHero = 0xFFEAECEF.toInt(),
+        onHero2 = 0xFF848E9C.toInt(),
     )
 
     val LIGHT = Palette(
@@ -89,29 +95,32 @@ object Tokens {
         live = 0xFF22C55E.toInt(),
         onLive = 0xFF07170D.toInt(),
         liveSoft = 0x2422C55E.toInt(),
-        bg = 0xFFFFFFFF.toInt(),
-        surface1 = 0xFFFAFAFA.toInt(),
+        bg = 0xFFF4F0E8.toInt(),
+        surface1 = 0xFFF4F0E8.toInt(),
         surface2 = 0xFFFFFFFF.toInt(),
-        surface3 = 0xFFF5F5F5.toInt(),
-        border = 0xFFEAECEF.toInt(),
-        borderStrong = 0xFFCDD1D6.toInt(),
-        text1 = 0xFF181A20.toInt(),
-        textStrong = 0xFF181A20.toInt(),
-        text2 = 0xFF707A8A.toInt(),
-        text3 = 0xFFCDD1D6.toInt(),
-        primaryDisabled = 0xFFF5F5F5.toInt(),
-        warn = 0xFFC99400.toInt(),
-        overlay = 0x66000000.toInt(),
+        surface3 = 0xFFEFEAE1.toInt(),
+        border = 0xFFE8E2D8.toInt(),
+        borderStrong = 0xFFD6CFC3.toInt(),
+        text1 = 0xFF241F2E.toInt(),
+        textStrong = 0xFF1A1622.toInt(),
+        text2 = 0xFF7C7685.toInt(),
+        text3 = 0xFFB3ADB9.toInt(),
+        primaryDisabled = 0xFFEFEAE1.toInt(),
+        warn = 0xFFC08A00.toInt(),
+        overlay = 0x59241F2E.toInt(),
         glass = 0x9E0B0E11.toInt(),
         scrimStrong = 0xE00B0E11.toInt(),
-        upSoft = 0x1F0ECB81.toInt(),
+        upSoft = 0x240ECB81.toInt(),
         downSoft = 0x1FF6465D.toInt(),
-        primarySoft = 0x33FCD535.toInt(),
+        primarySoft = 0x47FCD535.toInt(),
         infoSoft = 0x1A3B82F6.toInt(),
-        chartGrid = 0xFFEAECEF.toInt(),
-        skeleton = 0xFFEAECEF.toInt(),
-        navActive = 0xFF181A20.toInt(),
-        switchOff = 0xFFCDD1D6.toInt(),
+        chartGrid = 0xFFE8E2D8.toInt(),
+        skeleton = 0xFFEFEAE1.toInt(),
+        navActive = 0xFF241F2E.toInt(),
+        switchOff = 0xFFD6CFC3.toInt(),
+        hero = 0xFF2A2438.toInt(),
+        onHero = 0xFFFFFFFF.toInt(),
+        onHero2 = 0xFFB9B2C6.toInt(),
     )
 
     const val TYPE_DISPLAY_SIZE = 32f
@@ -178,11 +187,11 @@ object Tokens {
     const val SPACE_8 = 32
     const val SPACE_12 = 48
     const val RADIUS_XS = 2
-    const val RADIUS_SM = 4
-    const val RADIUS_MD = 6
-    const val RADIUS_LG = 8
-    const val RADIUS_XL = 12
-    const val RADIUS_SHEET = 16
+    const val RADIUS_SM = 8
+    const val RADIUS_MD = 12
+    const val RADIUS_LG = 18
+    const val RADIUS_XL = 24
+    const val RADIUS_SHEET = 24
     const val RADIUS_PILL = 9999
     const val CONTROL_H_SM = 32
     const val CONTROL_H_MD = 40
