@@ -143,6 +143,7 @@ class ScreenWatcherService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(hourRunnable)
         handler.removeCallbacks(updateRunnable)
@@ -526,11 +527,6 @@ class ScreenWatcherService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
-
-    override fun onDestroy() {
-        if (instance === this) instance = null
-        super.onDestroy()
-    }
 
     companion object {
         @Volatile var instance: ScreenWatcherService? = null
