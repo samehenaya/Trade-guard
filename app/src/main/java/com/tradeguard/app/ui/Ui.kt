@@ -255,20 +255,27 @@ object Ui {
     fun segment(c: Context, labels: List<String>, chosen: Int, icons: List<Int> = emptyList(), onPick: (Int) -> Unit) =
         LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = rounded(c, FIELD, Tokens.RADIUS_SM)
-            val g = dp(c, Tokens.SPACE_1 / 2)
+            background = rounded(c, FIELD, Tokens.RADIUS_MD)
+            val g = dp(c, Tokens.SPACE_1)
             setPadding(g, g, g, g)
             labels.forEachIndexed { i, s ->
                 val on = i == chosen
-                val t = text(c, s, T.BODY_SM, if (on) TEXT else MUTED, weight = if (on) 600 else 500).apply {
+                val fg = if (on) NAV_ACTIVE else MUTED
+                // Icon and label sit together in the middle of the cell.
+                val cell = LinearLayout(c).apply {
+                    orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
-                    minHeight = dp(c, Tokens.CONTROL_H_MD - 4)
-                    if (i < icons.size && icons[i] != 0) startIcon(icons[i], if (on) TEXT else MUTED, Tokens.ICON_SM, Tokens.SPACE_1 + 2)
-                    if (on) background = rounded(c, PANEL, Tokens.RADIUS_XS) else background = null
+                    minimumHeight = dp(c, Tokens.CONTROL_H_MD - 4)
+                    background = if (on) rounded(c, PRIMARY_SOFT, Tokens.RADIUS_SM, PRIMARY) else null
                     isClickable = true
+                    contentDescription = s
                     setOnClickListener { if (!on) { tick(this); onPick(i) } }
                 }
-                addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+                if (i < icons.size && icons[i] != 0) cell.addView(android.widget.ImageView(c).apply {
+                    setImageDrawable(icon(c, icons[i], fg, Tokens.ICON_SM))
+                }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(c, Tokens.SPACE_2) })
+                cell.addView(text(c, s, T.BODY_SM, fg, weight = if (on) 600 else 500))
+                addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = dp(c, Tokens.SPACE_1) })
             }
         }
 

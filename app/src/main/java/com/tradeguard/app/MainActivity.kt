@@ -191,39 +191,85 @@ class MainActivity : Activity() {
         val box = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.dir
-            background = Ui.rounded(c, Ui.PANEL, Tokens.RADIUS_XL, Ui.STROKE)
+            // Sheet: only the top corners are round, it sits on the bottom edge.
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Ui.PANEL)
+                val r = dp(c, Tokens.RADIUS_SHEET).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
             val p = dp(c, Tokens.SPACE_4)
-            setPadding(p, p, p, p + dp(c, Tokens.SPACE_4))
+            setPadding(p, dp(c, Tokens.SPACE_3), p, p + dp(c, Tokens.SPACE_4))
         }
         // Bottom sheet: slides up from the bottom, the page behind stays visible.
         val popup = android.app.Dialog(c)
         popup.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-        box.addView(View(c).apply { background = Ui.rounded(c, Ui.STROKE, Tokens.RADIUS_PILL) },
-            LinearLayout.LayoutParams(dp(c, Tokens.SPACE_8 + Tokens.SPACE_2), dp(c, Tokens.SPACE_1)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(c, Tokens.SPACE_4) })
-        box.addView(Ui.label(c, L.t("اللغة", "Language")).startIcon(R.drawable.ic_language, Ui.MUTED, Tokens.ICON_SM))
-        box.addView(Ui.segment(c, listOf("English", "العربية"), if (L.ar) 1 else 0) { i ->
+        box.addView(View(c).apply { background = Ui.rounded(c, Ui.STROKE_STRONG, Tokens.RADIUS_PILL) },
+            LinearLayout.LayoutParams(dp(c, Tokens.SPACE_8 + Tokens.SPACE_2), dp(c, Tokens.SPACE_1)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(c, Tokens.SPACE_3) })
+
+        // Title and a close button.
+        val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(Ui.text(c, L.t("الإعدادات", "Settings"), Ui.T.TITLE_MD, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(Ui.iconButton(c, R.drawable.ic_close, Ui.MUTED) { popup.dismiss() }.apply {
+            setImageDrawable(Ui.icon(c, R.drawable.ic_close, Ui.MUTED, Tokens.ICON_MD))
+            background = Ui.ripple(c, android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Ui.FIELD) })
+            contentDescription = L.t("سكّر", "Close")
+            layoutParams = LinearLayout.LayoutParams(dp(c, Tokens.CONTROL_H_SM), dp(c, Tokens.CONTROL_H_SM))
+        })
+        box.addView(head)
+
+        fun section(t: String, res: Int) = Ui.label(c, t).startIcon(res, Ui.MUTED, Tokens.ICON_SM).apply {
+            setPadding(0, dp(c, Tokens.SPACE_6), 0, dp(c, Tokens.SPACE_2))
+        }
+        box.addView(section(L.t("اللغة", "Language"), R.drawable.ic_language))
+        box.addView(Ui.segment(c, listOf("العربية", "English"), if (L.ar) 0 else 1) { i ->
             popup.dismiss()
-            prefs.language = if (i == 0) "en" else "ar"
+            prefs.language = if (i == 0) "ar" else "en"
             recreate()
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2); bottomMargin = dp(c, Tokens.SPACE_4) })
-        box.addView(Ui.label(c, L.t("الثيم", "Theme")).startIcon(if (Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun, Ui.MUTED, Tokens.ICON_SM))
+        })
+        box.addView(section(L.t("المظهر", "Theme"), if (Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun))
         box.addView(Ui.segment(c, listOf(L.t("ليلي", "Dark"), L.t("نهاري", "Light")), if (Ui.dark) 0 else 1, listOf(R.drawable.ic_moon, R.drawable.ic_sun)) { i ->
             popup.dismiss()
             prefs.darkTheme = i == 0
             recreate()
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2); bottomMargin = dp(c, Tokens.SPACE_3) })
-        box.addView(Ui.divider(c))
-        fun item(res: Int, label: String, onClick: () -> Unit) = Ui.text(c, label, Ui.T.BODY).startIcon(res, Ui.TEXT).apply {
-            setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_3), dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_3))
-            isClickable = true
-            setOnClickListener { popup.dismiss(); onClick() }
+        })
+
+        // Actions grouped in one rounded block, each with an icon, a short line under it and an arrow.
+        box.addView(section(L.t("أدوات", "Tools"), R.drawable.ic_tune))
+        val group = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_LG)
         }
-        box.addView(item(R.drawable.ic_refresh, L.t("دوّر على تحديث", "Check for update")) { checkUpdate(manual = true) })
-        box.addView(item(R.drawable.ic_bell, L.t("جرّب الإشعار", "Test notification")) {
+        fun item(res: Int, title: String, sub: String, onClick: () -> Unit) = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(c, Tokens.ROW_H_PHONE + Tokens.SPACE_2)
+            setPadding(dp(c, Tokens.SPACE_3), dp(c, Tokens.SPACE_3), dp(c, Tokens.SPACE_3), dp(c, Tokens.SPACE_3))
+            background = Ui.ripple(c, Ui.rounded(c, Ui.FIELD, Tokens.RADIUS_LG))
+            isClickable = true
+            setOnClickListener { Ui.tick(this); popup.dismiss(); onClick() }
+            addView(Ui.iconBadge(c, res, Ui.TEXT, Ui.PANEL, Tokens.SPACE_8 + Tokens.SPACE_2))
+            val t = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPaddingRelative(dp(c, Tokens.SPACE_3), 0, dp(c, Tokens.SPACE_2), 0) }
+            t.addView(Ui.text(c, title, Ui.T.BODY, weight = 500))
+            t.addView(Ui.text(c, sub, Ui.T.CAPTION, Ui.MUTED).apply { setPadding(0, dp(c, Tokens.SPACE_1) / 2, 0, 0) })
+            addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ImageView(c).apply { setImageDrawable(Ui.icon(c, R.drawable.ic_chevron, Ui.TEXT3, Tokens.ICON_SM)) })
+        }
+        group.addView(item(R.drawable.ic_refresh, L.t("دوّر على تحديث", "Check for update"), L.t("النسخة الحالية ${versionName()}", "Current version ${versionName()}")) { checkUpdate(manual = true) })
+        group.addView(View(c).apply { setBackgroundColor(Ui.STROKE) }, LinearLayout.LayoutParams(-1, dp(c, Tokens.BORDER_W)).apply {
+            marginStart = dp(c, Tokens.SPACE_3 * 2 + Tokens.SPACE_8 + Tokens.SPACE_2); marginEnd = dp(c, Tokens.SPACE_3)
+        })
+        group.addView(item(R.drawable.ic_bell, L.t("جرّب الإشعار", "Test notification"), L.t("بيبعتلك إشعار تجربة هلأ", "Sends a test notification now")) {
             if (!Notifier.canNotify(this)) toast(L.t("لازم تسمح بالإشعارات أول", "Allow notifications first"))
             Notifier.show(this, L.t("تجربة", "Test"), L.t("إذا شفت هالرسالة، الإشعارات شغالة.", "If you see this, notifications work."))
         })
-        box.addView(Ui.text(c, L.t("النسخة ", "Version ") + versionName(), Ui.T.CAPTION, Ui.MUTED).apply { setPadding(dp(c, Tokens.SPACE_1), dp(c, Tokens.SPACE_2), 0, 0) })
+        box.addView(group)
+
+        // Footer: app name and version, small and centred.
+        box.addView(Ui.text(c, L.t("حارس التداول  ·  ", "Trade Guard  ·  ") + versionName(), Ui.T.MICRO, Ui.TEXT3).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setCompoundDrawablesRelative(Ui.icon(c, R.drawable.ic_robot, Ui.TEXT3, Tokens.ICON_SM), null, null, null)
+            compoundDrawablePadding = dp(c, Tokens.SPACE_2)
+            setPadding(0, dp(c, Tokens.SPACE_4), 0, 0)
+        }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
         popup.setContentView(box)
         popup.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
