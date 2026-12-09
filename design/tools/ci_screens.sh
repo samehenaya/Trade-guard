@@ -13,6 +13,7 @@ adb install -r -g "$APK"
 adb shell settings put secure enabled_accessibility_services $SVC
 adb shell settings put secure accessibility_enabled 1
 adb shell settings put global animator_duration_scale 1
+adb logcat -c || true
 tap_text() {  # tap the view whose text is $1
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   local b
@@ -37,7 +38,12 @@ for lang in en ar; do
     slugs=("2trades" "3stats" "4setup")
     for i in 0 1 2; do
       tap_text "${names[$i]}" && adb exec-out screencap -p > "$OUT/${LABEL}_${lang}_${theme}_${slugs[$i]}.png"
+      echo "--- $LABEL $lang $theme ${slugs[$i]}:"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | tr '>' '\n' | sed -n 's/.* text="\([^"]\+\)".*/\1/p' | head -25 | tr '\n' '|'; echo
     done
   done
 done
+# Checks printed to the job log: app crashes and the texts each screen showed.
+echo "=== crashes ($LABEL) ==="
+adb logcat -d -b crash | grep -E "FATAL|AndroidRuntime|Exception" | head -40 || true
+echo "=== end crashes ==="
 ls "$OUT"
