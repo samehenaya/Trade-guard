@@ -239,6 +239,7 @@ class ScreenWatcherService : AccessibilityService() {
             val now = SystemClock.elapsedRealtime()
             val quotexish = pkg != null && !neverLock(pkg) &&
                 (pkg == quotexPkg || (pkg == quotexPagePkg && now - quotexPageAt < PAGE_FRESH_MS))
+            if (pkg != null && isBrowser(pkg)) lastScanAt = 0L   // tab may have changed: full read on the next poll
             if (!quotexish) { overlay.hidePress(); overlay.hidePlus(); overlay.hideBadge(); overlay.hideLock(); overlay.hideArmed() }
         } catch (e: Throwable) { }
     }
@@ -257,7 +258,9 @@ class ScreenWatcherService : AccessibilityService() {
         if (isBrowser) {
             // In a browser only the Quotex page counts: its name on screen, or its trade panel
             // (Buy/Sell buttons + Timer). Any other site: no glass, no balance reading.
-            val isQuotexPage = scan.mentionsKeyword(keywords) || (box != null && timer != null)
+            // ONLY the real trade panel counts. Words like "Quotex" or "trading" (new-tab tiles,
+            // history, search) never do: that put the lock on Chrome's new-tab page.
+            val isQuotexPage = TradeScreen.isTradePage(scan.texts, screenHeight, words)
             quotexPageAt = if (isQuotexPage) now else 0L
             quotexPagePkg = pkg
             if (!isQuotexPage) { lastSeen += " not-quotex"; return }
@@ -271,10 +274,12 @@ class ScreenWatcherService : AccessibilityService() {
         if (box != null) prefs.buttonsSeenAt = System.currentTimeMillis()
         TradeScreen.findPair(scan.texts)?.let { pi ->
             lastPair = pi.text.trim()
+            pairBottom = pi.bottom
             TradeScreen.findPayout(scan.texts, pi)?.let { lastPayout = it }
         }
         TradeScreen.findStake(scan.texts, screenHeight)?.let { lastStake = it }
         val si = TradeScreen.findStakeItem(scan.texts, screenHeight)
+        stakeNode = si?.let { item -> scan.texts.indexOfFirst { it === item }.takeIf { it >= 0 }?.let { scan.textNodes[it] } }
         if (si != null) {
             stakeValue = TradeScreen.parseStake(si.text) ?: Double.NaN
             stakeSeenAt = now
@@ -299,16 +304,49 @@ class ScreenWatcherService : AccessibilityService() {
         prefs.lastCandidates = scan.candidates.sortedBy { it.top }.take(6)
             .joinToString("\n") { L.t("${it.raw}  (ارتفاع ${it.top})", "${it.raw}  (height ${it.top})") }
 
-        val picked = BalanceParser.pickBalance(scan.candidates, screenHeight, prefs.topRegionFraction) ?: return
+        val picked = BalanceParser.pickBalance(scan.candidates, screenHeight, prefs.topRegionFraction)
+        if (picked == null) { balanceNode = null; return }
+        balanceNode = scan.candidates.indexOfFirst { it === picked }.takeIf { it >= 0 }?.let { scan.candNodes[it] }
+        onBalanceReading(prefs, picked.value, now)
+    }
 
+    // Nodes found by the last full read. Between full reads only these few are refreshed
+    // (one small request each), so the guard reacts in ~0.3 s without slowing Quotex down.
+    private var balanceNode: AccessibilityNodeInfo? = null
+    private var stakeNode: AccessibilityNodeInfo? = null
+    private var pairBottom = -1
+
+    /** Fast read: refresh only the balance and stake nodes. false = they are gone, do a full read. */
+    private fun fastRead(prefs: Prefs, now: Long): Boolean {
+        val bn = balanceNode ?: return false
+        val ok = try { bn.refresh() } catch (e: Exception) { false }
+        if (!ok || !bn.isVisibleToUser) { balanceNode = null; return false }
+        val raw = bn.text ?: bn.contentDescription
+        val v = BalanceParser.parseMoney(raw) ?: BalanceParser.parsePlain(raw)
+        if (v == null) { balanceNode = null; return false }
+        lastQuotexAt = now
+        stakeNode?.let { sn ->
+            val sOk = try { sn.refresh() } catch (e: Exception) { false }
+            val st = if (sOk) (sn.text ?: sn.contentDescription)?.toString()?.let { TradeScreen.parseStake(it) } else null
+            if (st == null) stakeNode = null
+            else {
+                stakeValue = st; lastStake = st; stakeSeenAt = now
+                if (stakeRuleActive(prefs)) ensureTicking()
+            }
+        }
+        onBalanceReading(prefs, v, now)
+        return true
+    }
+
+    private fun onBalanceReading(prefs: Prefs, value: Double, now: Long) {
         // Same value twice in a row = stable reading (skips counting animations).
-        if (pendingValue != picked.value) {
-            pendingValue = picked.value
+        if (pendingValue != value) {
+            pendingValue = value
             return
         }
         // Sanity gate: a tiny value or a big jump (> jumpResetFraction) is only believed if it stays
         // for 20 s (real account switch). One bad reading (e.g. $0.06) can no longer reset the hour.
-        val v = picked.value
+        val v = value
         if (v < 1.0) return
         val last = prefs.lastBalance
         if (!last.isNaN() && last > 0 && kotlin.math.abs(v - last) / last > prefs.jumpResetFraction) {
@@ -357,9 +395,13 @@ class ScreenWatcherService : AccessibilityService() {
                     }
                 }
                 val every = if (now < pressUntil + STAKE_GRACE_MS || prefs.openStakes.isNotBlank()) SCAN_BUSY_MS else SCAN_IDLE_MS
-                if (candidate && now - lastScanAt >= every) {
-                    lastScanAt = now
-                    processScreen(prefs, pkg, root, isB, now)
+                if (candidate) {
+                    val fresh = pkg == quotexPkg && now - lastQuotexAt < 4_000L
+                    val fastOk = fresh && now - lastScanAt < every && fastRead(prefs, now)
+                    if (!fastOk && now - lastScanAt >= MIN_FULL_MS) {
+                        lastScanAt = now
+                        processScreen(prefs, pkg, root, isB, now)
+                    }
                 }
                 val onQuotex = pkg == quotexPkg && now - lastQuotexAt < 4_000L
                 if (onQuotex) ensureTicking()
@@ -369,9 +411,9 @@ class ScreenWatcherService : AccessibilityService() {
                         val bal = if (prefs.lastBalance.isNaN()) "—" else money(prefs.lastBalance)
                         val ago = if (lastBalanceAt == 0L) "-" else "${(now - lastBalanceAt) / 1000}s"
                         val st = if (lock != null) L.t("مقفول", "LOCKED") else L.t("خسارات ${prefs.dayState.lossStreak}/${prefs.lossesInRow}", "losses ${prefs.dayState.lossStreak}/${prefs.lossesInRow}")
-                        overlay.showBadge("● " + L.t("الحارس يراقب", "Guard watching") + " · $bal ($ago) · $st", true)
+                        overlay.showBadge("● " + L.t("الحارس يراقب", "Guard watching") + " · $bal ($ago) · $st", true, badgeY())
                     }
-                    candidate -> overlay.showBadge("○ " + L.t("الحارس: مش شايف كيوتكس", "Guard: no Quotex") + " · $lastSeen", false)
+                    candidate -> overlay.showBadge("○ " + L.t("الحارس: مش شايف كيوتكس", "Guard: no Quotex") + " · $lastSeen", false, badgeY())
                     else -> overlay.hideBadge()
                 }
             }
@@ -379,7 +421,7 @@ class ScreenWatcherService : AccessibilityService() {
             try { Prefs(this).glassDiag = "poll error: " + e.javaClass.simpleName + " " + (e.message ?: "").take(120) } catch (x: Throwable) { }
         }
         handler.removeCallbacks(pollRunnable)
-        handler.postDelayed(pollRunnable, 500L)
+        handler.postDelayed(pollRunnable, POLL_MS)
     }
 
     private fun onStableBalance(prefs: Prefs, balance: Double) {
@@ -548,7 +590,10 @@ class ScreenWatcherService : AccessibilityService() {
         val lock = prefs.activeLock(now)
         val locked = lock != null
         val pressLeft = pressUntil - SystemClock.elapsedRealtime()
-        val pressActive = prefs.pressLockEnabled && pressLeft > 0
+        val prearmed = prefs.lossesInRow > 0 && prefs.dayState.lossStreak >= prefs.lossesInRow - 1 &&
+            prefs.openStakes.isNotBlank()
+        val waitResult = prefs.pressLockEnabled && pressLeft <= 0 && prearmed
+        val pressActive = prefs.pressLockEnabled && (pressLeft > 0 || prearmed)
         val testLeft = testUntil - SystemClock.elapsedRealtime()
         if (testLeft > 0) {
             overlay.hidePress()
@@ -614,7 +659,7 @@ class ScreenWatcherService : AccessibilityService() {
         val over = stakeRule && stakeValue > maxStakeNow(prefs) + 0.004
         if (!locked && front && pressActive) {
             val sec = (pressLeft + 999) / 1000
-            overlay.showPress(pressArea(), L.t("استنى $sec ث", "Wait $sec s"))
+            overlay.showPress(pressArea(), if (waitResult) L.t("استنى النتيجة", "Waiting for the result") else L.t("استنى $sec ث", "Wait $sec s"))
         } else if (!locked && front && over) {
             overlay.showPress(pressArea(), L.t("المبلغ أكبر من الحد ${money(maxStakeNow(prefs))}", "Stake above limit ${money(maxStakeNow(prefs))}"))
         } else overlay.hidePress()
@@ -763,6 +808,16 @@ class ScreenWatcherService : AccessibilityService() {
         }
     }
 
+    /** Badge height on screen: at the top of the chart (under the pair row), never behind the camera. */
+    private fun badgeY(): Int {
+        val d = resources.displayMetrics.density
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        val bar = if (id > 0) resources.getDimensionPixelSize(id) else (28 * d).toInt()
+        val floor = bar + (48 * d).toInt()
+        val h = resources.displayMetrics.heightPixels
+        return if (pairBottom in floor..(h / 2)) pairBottom + (4 * d).toInt() else floor
+    }
+
     private fun pressArea(): Rect {
         val dm = resources.displayMetrics
         val pad = (8 * dm.density).toInt()
@@ -775,6 +830,8 @@ class ScreenWatcherService : AccessibilityService() {
         var nodes = 0
         val texts = ArrayList<TradeScreen.Item>()
         val candidates = ArrayList<BalanceParser.Candidate>()
+        val textNodes = ArrayList<AccessibilityNodeInfo>()   // same order as texts
+        val candNodes = ArrayList<AccessibilityNodeInfo>()   // same order as candidates
         fun mentionsKeyword(keywords: List<String>) =
             texts.any { t -> keywords.any { t.text.lowercase().contains(it) } }
     }
@@ -789,10 +846,12 @@ class ScreenWatcherService : AccessibilityService() {
             if (top < 0) { node.getBoundsInScreen(rect); top = rect.top }
             val s = text.toString().trim()
             scan.texts.add(TradeScreen.Item(s, rect.left, rect.top, rect.right, rect.bottom))
+            scan.textNodes.add(node)
             val money = BalanceParser.parseMoney(s)
             val plain = if (money == null) BalanceParser.parsePlain(s) else null
             val value = money ?: plain ?: continue
             scan.candidates.add(BalanceParser.Candidate(value, top, rect.left, s, hasCurrency = money != null))
+            scan.candNodes.add(node)
         }
         for (i in 0 until node.childCount) collect(node.getChild(i), scan, depth + 1)
     }
@@ -807,8 +866,10 @@ class ScreenWatcherService : AccessibilityService() {
 
     companion object {
         @Volatile var instance: ScreenWatcherService? = null
-        private const val SCAN_IDLE_MS = 1500L
-        private const val SCAN_BUSY_MS = 1000L
+        private const val SCAN_IDLE_MS = 3000L
+        private const val SCAN_BUSY_MS = 2000L
+        private const val MIN_FULL_MS = 800L
+        private const val POLL_MS = 300L
         private const val TICK_MS = 250L
         private const val PAGE_FRESH_MS = 4000L
         private const val ACTIVE_CHECK_MS = 2000L
@@ -817,7 +878,7 @@ class ScreenWatcherService : AccessibilityService() {
         /** Wait this long after a trade should have closed before trusting the balance. */
         private const val SETTLE_GRACE_MS = 4000L
         /** After a trade's time, wait this long for Quotex to pay before counting the stake as lost. */
-        private const val STAKE_GRACE_MS = 6000L
+        private const val STAKE_GRACE_MS = 3500L
         private const val MAX_DEPTH = 80
         private const val MAX_NODES = 5000
 

@@ -87,6 +87,30 @@ class GlassLogicTest {
         // Without a label the duration closest to the buttons wins.
         assertEquals(5, TradeScreen.findTimerSeconds(items.filter { it.text != "Timer" }, h, b))
     }
+
+    @Test fun chromeNewTabIsNotQuotex() {
+        val h = 2400
+        val words = TradeScreen.words(TradeScreen.DEFAULT_BUTTON_WORDS)
+        val newTab = listOf(
+            Item("Search Google or type URL", 170, 140, 620, 200),
+            Item("e-gaza.com/check", 170, 340, 500, 380),
+            Item("Home · Trade...", 60, 600, 260, 640),
+            Item("Live trading | Quotex", 370, 600, 560, 640),
+            Item("Quotex", 370, 480, 470, 520),
+            Item("192.168.168.138", 680, 600, 860, 640),
+            Item("Login to", 980, 600, 1080, 640),
+            Item("Related to this page", 60, 720, 400, 760),
+        )
+        assertFalse(TradeScreen.isTradePage(newTab, h, words))
+        // The real trade panel is still recognised.
+        val panel = listOf(
+            Item("Timer", 60, 1700, 200, 1740), Item("00:00:05", 60, 1750, 300, 1810),
+            Item("Investment", 600, 1700, 800, 1740), Item("$10", 600, 1750, 800, 1810),
+            Item("Up", 40, 2000, 520, 2140), Item("Down", 560, 2000, 1040, 2140),
+        )
+        assertTrue(TradeScreen.isTradePage(panel, h, words))
+        assertTrue(TradeScreen.isTradePage(newTab + panel, h, words))
+    }
 }
 
 class HourLogTest {

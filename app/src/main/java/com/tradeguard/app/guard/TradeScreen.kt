@@ -114,6 +114,12 @@ object TradeScreen {
             .minByOrNull { abs(it.cx - stake.cx) + abs(it.cy - stake.cy) }
     }
 
+    /** The Quotex trade page = Buy/Sell buttons + a trade Timer on screen together. Never a keyword. */
+    fun isTradePage(items: List<Item>, screenHeight: Int, words: List<String>): Boolean {
+        val b = findButtons(items, screenHeight, words) ?: return false
+        return findTimerSeconds(items, screenHeight, b) != null
+    }
+
     fun isOtc(pair: String) = pair.uppercase().contains("OTC")
 
     fun parseStake(raw: String): Double? {
