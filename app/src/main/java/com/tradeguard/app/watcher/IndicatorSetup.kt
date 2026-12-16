@@ -115,8 +115,8 @@ class IndicatorSetup(private val svc: ScreenWatcherService) {
 
     /**
      * "..." then the Indicators button. Quotex's left column (his video, 1080x2400): "..." at y 265,
-     * then pencil 395, timeframe 522, Indicators 650, all ~46 dp apart. So after "...", Indicators =
-     * 3 steps below it. Checked by the "Indicators" page title; what it sees goes to the log.
+     * then pencil 395, timeframe 522, chart type 650, Indicators 775 (last), ~46 dp apart. So Indicators =
+     * 4 steps below "...". Checked by the "Indicators" page title; what it sees goes to the log.
      */
     private fun openMenu() {
         val nodes = vis()
@@ -143,8 +143,8 @@ class IndicatorSetup(private val svc: ScreenWatcherService) {
             menuStage = 1
             step(::openMenu, 1000); return
         }
-        // Stage 1: tap Indicators, 3 buttons below "...".
-        val x = dotsX; val y = dotsY + 3 * (46 * d).toInt()
+        // Stage 1: tap Indicators, 4 buttons below "..." (the last one).
+        val x = dotsX; val y = dotsY + 4 * (46 * d).toInt()   // the LAST button of the column (Sameh: 4th is chart type)
         note("tap Indicators at $x,$y")
         tap(x, y)
         menuStage = 0
