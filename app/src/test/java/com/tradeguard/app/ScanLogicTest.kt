@@ -101,6 +101,15 @@ class ScanLogicTest {
         assertEquals("EUR/JPY", PairList.next(rows, 85, setOf(PairList.key("USD/BRL (OTC)"), PairList.key("NZD/JPY (OTC)")), PairList.REAL, "")?.name)
         // Trade panel: payout on the same line.
         assertEquals(93, PairList.rows(listOf(it("USD/COP (OTC)", 140, 1720), it("93%", 380, 1720))).single().payout)
+        // One node per row (content description with everything).
+        val one = PairList.rows(listOf(
+            it("NZD/USD (OTC) Profit 1+ min 93% 5+ min 93% -0.06%", 40, 600),
+            it("EUR/JPY, Profit 1+ min 89%, 5+ min 85%, +0.18%", 40, 760),
+        ))
+        assertEquals(listOf("NZD/USD (OTC)" to 93, "EUR/JPY" to 89), one.map { it.name to it.payout })
+        // Name and OTC split, payout below.
+        val split = PairList.rows(listOf(it("NZD/CAD", 230, 600), it("(OTC)", 420, 600), it("Profit 1+ min", 135, 660), it("91%", 305, 660)))
+        assertEquals(listOf("NZD/CAD" to 91), split.map { it.name to it.payout })
         assertEquals(listOf(92, 94), PairList.payouts("Profit 1+ min 92%  5+ min 94%"))
         assertEquals(emptyList<Int>(), PairList.payouts("+0.28%"))
         assertEquals(emptyList<Int>(), PairList.payouts("+0%"))

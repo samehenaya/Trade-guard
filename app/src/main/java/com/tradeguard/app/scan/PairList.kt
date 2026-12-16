@@ -22,6 +22,11 @@ object PairList {
 
     fun isPairName(t: String) = pairRx.matches(t.trim().uppercase())
 
+    private val pairStartRx = Regex("^([A-Z]{3,5})/([A-Z]{3,5})(\\s*\\(?OTC\\)?)?(?![A-Z])")
+
+    /** Pair name at the start of a longer text ("NZD/USD (OTC) Profit 1+ min 93% ..."), else null. */
+    fun pairPrefix(t: String): String? = pairStartRx.find(t.trim().uppercase())?.value?.trim()
+
     fun isOtc(name: String) = name.uppercase().contains("OTC")
 
     /** Payout values in one text, left to right ("Profit 1+ min 92%  5+ min 94%" -> [92, 94]). */
@@ -36,13 +41,22 @@ object PairList {
     fun rows(items: List<Item>): List<Row> {
         val pcts = items.mapNotNull { v -> payouts(v.text).firstOrNull()?.let { it to v } }
         val out = ArrayList<Row>()
-        val names = items.filter { isPairName(it.text) }.sortedBy { it.top }
+        val names = items.filter { pairPrefix(it.text) != null }.sortedBy { it.top }
         for (p in names) {
             val h = maxOf(p.bottom - p.top, 20)
+            if (!isPairName(p.text)) {
+                // Whole row in one text (name + payouts): read both from it.
+                val own = payouts(p.text.substringAfter("/")).firstOrNull()
+                if (own != null) {
+                    val nm = pairPrefix(p.text)!!
+                    if (out.none { it.name == nm && abs(it.item.cy - p.cy) < h }) out.add(Row(nm, own, p))
+                    continue
+                }
+            }
             val nextTop = names.firstOrNull { it.top > p.top + h / 2 }?.top ?: Int.MAX_VALUE
             val pct = pcts.filter { (_, v) -> v.cy >= p.top && v.cy <= p.bottom + h * 2 && v.top < nextTop && v.right > p.left - h }
                 .minWithOrNull(compareBy({ maxOf(0, it.second.cy - p.cy) / h }, { it.second.left })) ?: continue
-            val name = p.text.trim().replace(Regex("\\s+"), " ")
+            val name = (pairPrefix(p.text) ?: p.text.trim()).replace(Regex("\\s+"), " ")
             if (out.any { it.name == name && abs(it.item.cy - p.cy) < h }) continue
             out.add(Row(name, pct.first, p))
         }

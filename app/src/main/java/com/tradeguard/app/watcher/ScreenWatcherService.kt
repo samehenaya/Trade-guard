@@ -852,6 +852,12 @@ class ScreenWatcherService : AccessibilityService() {
     fun markOwnClick() { ownClickAt = SystemClock.elapsedRealtime() }
     fun hideBadgeFor(ms: Long) { badgeOffUntil = SystemClock.elapsedRealtime() + ms; overlay.hideBadge() }
     fun tradeRunning() = SystemClock.elapsedRealtime() < pressUntil
+    /** The app Quotex runs in is the focused full-screen app (any page of it, e.g. the pair list). */
+    fun quotexAppFront(): Boolean {
+        val fw = frontWindow() ?: return false
+        val pkg = Prefs(this).lastQuotexPkg
+        return pkg.isNotEmpty() && fw.first.pkg == pkg && com.tradeguard.app.guard.FrontGate.eligible(fw.first)
+    }
     fun quotexFront(): Boolean = try { quotexInFront(Prefs(this)) } catch (e: Exception) { false }
     fun pressBackOnce() { performGlobalAction(GLOBAL_ACTION_BACK) }
 

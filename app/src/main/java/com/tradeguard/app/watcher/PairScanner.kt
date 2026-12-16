@@ -61,7 +61,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
         startedAt = SystemClock.elapsedRealtime()
         deadline = startedAt + p.scanMaxMinutes * 60_000L
         visited.clear(); checked = 0; round = 1; scrolls = 0; tfDone = !p.scanSetTimeframe; listFails = 0; foundInRound = 0
-        tfTried.clear(); tfClicks = 0; tfOpener = null
+        tfTried.clear(); tfClicks = 0; tfOpener = null; listLogged = false
         log = StringBuilder()
         notFrontSince = 0L
         status(L.t("افتح كوتكس على صفحة التداول…", "Open Quotex on the trade page…"))
@@ -128,7 +128,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
 
     /** Leaving Quotex for more than 4 s stops the scan (the user took over). */
     private fun stillOnQuotex(): Boolean {
-        if (svc.quotexFront() || svc.listOpen()) { notFrontSince = 0L; return true }
+        if (svc.quotexFront() || svc.quotexAppFront() || svc.listOpen()) { notFrontSince = 0L; return true }
         if (notFrontSince == 0L) notFrontSince = now()
         if (now() - notFrontSince > 4_000L) { finish(L.t("وقف البحث: طلعت من كوتكس", "Scan stopped: you left Quotex"), false); return false }
         return true
@@ -255,6 +255,8 @@ class PairScanner(private val svc: ScreenWatcherService) {
         step(::pickFromList, 1200)
     }
 
+    private var listLogged = false
+
     private fun pickFromList() {
         val p = prefs()
         val nodes = svc.readNodes() ?: run { step(::pickFromList, 600); return }
@@ -263,11 +265,15 @@ class PairScanner(private val svc: ScreenWatcherService) {
         if (rows.size < 2) {
             if (now() - waitSince < 3_000L) { step(::pickFromList, 500); return }
             listFails++
-            note("list not open; texts=" + nodes.take(30).joinToString("|") { it.first.text.take(14) })
+            note("list not open (rows ${rows.size}); visible texts=" + nodes.filter { it.second.isVisibleToUser }.take(40).joinToString("|") { it.first.text.take(30) })
             if (listFails > 4) { finish(L.t("ما قدرت أفتح قائمة الأزواج", "Could not open the pair list"), false); return }
             step(::openList, 600); return
         }
         listFails = 0
+        if (!listLogged) {
+            listLogged = true
+            note("list rows: " + rows.take(8).joinToString(" | ") { "${it.name} ${it.payout}%" })
+        }
         val pick = PairList.next(rows, p.scanMinPayout, visited, p.scanPairs, "")
         if (pick == null) {
             val sig = rows.joinToString(",") { it.name }
@@ -281,6 +287,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
         visited.add(PairList.key(pick.name))
         val node = nodes.first { it.first.text == pick.item.text && it.first.top == pick.item.top }
         target = pick.name; targetPayout = pick.payout
+        targetRect = Rect(pick.item.left, pick.item.top, pick.item.right, pick.item.bottom); tapRetried = false
         checked++; foundInRound++
         status(L.t("بفحص ${pick.name} ${pick.payout}% (رقم $checked)", "Checking ${pick.name} ${pick.payout}% (#$checked)"))
         if (!safeClick(node.second, node.first)) { note("click refused ${pick.name}"); step(::pickFromList, 400); return }
@@ -314,8 +321,26 @@ class PairScanner(private val svc: ScreenWatcherService) {
         step(::scrollBack, 600)
     }
 
+    private var targetRect: Rect? = null
+    private var tapRetried = false
+
     private fun waitChart() {
-        if (svc.listOpen() && now() - waitSince < 4_000L) { step(::waitChart, 400); return }
+        val open = svc.listOpen()
+        // The list ignored the click (web list): tap the pair name itself, once.
+        if (open && !tapRetried && now() - waitSince > 1_500L) {
+            tapRetried = true
+            targetRect?.let { r ->
+                note("list still open: tap on $target")
+                val x = r.left + minOf(r.width(), 300) / 2f; val y = r.exactCenterY()
+                svc.markOwnClick()
+                val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(Path().apply { moveTo(x, y) }, 0, 60)).build()
+                try { svc.dispatchGesture(g, null, null) } catch (e: Exception) { }
+            }
+            waitSince = now()
+            step(::waitChart, 1200); return
+        }
+        if (open && now() - waitSince < 4_000L) { step(::waitChart, 400); return }
+        if (open) { note("list did not close after picking $target"); }
         if (!stillOnQuotex()) return
         val cur = svc.currentPair()
         if (PairList.key(cur) != PairList.key(target) && now() - waitSince < 5_000L) { step(::waitChart, 400); return }
