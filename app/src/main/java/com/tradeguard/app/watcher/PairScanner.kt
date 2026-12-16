@@ -134,38 +134,71 @@ class PairScanner(private val svc: ScreenWatcherService) {
     }
 
     private var tfStage = 0
-    /** Once per scan: pick the 1-minute timeframe if Quotex shows a way to it. Otherwise the user sets it once. */
+    private var tfOpener: Rect? = null
+
+    /**
+     * Once per scan: set the 1-minute timeframe, whatever it is now (5 s, 10 s...). Clicking "1m" is
+     * harmless when it is already 1m. Ways tried, in order: a visible "1m" button; a button whose text
+     * says "time frame"; the round menu button at the top-left of the chart. What it sees goes to the scan log.
+     */
     private fun setTimeframe() {
         val p = prefs()
         val words = p.scanTimeframeWords.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
         val nodes = svc.readNodes() ?: run { step(::setTimeframe, 600); return }
         val tf = nodes.firstOrNull { (t, n) -> t.text.trim().lowercase() in words && n.isVisibleToUser }
-        if (tf != null && tfStage > 0) {
+        if (tf != null) {
             val ok = safeClick(tf.second, tf.first)
-            note("timeframe click ${tf.first.text} ok=$ok")
-            tfDone = true; tfStage = 0
+            note("timeframe: clicked '${tf.first.text}' ok=$ok (stage $tfStage)")
+            status(L.t("حطيت فريم الدقيقة", "Set the 1-minute timeframe"))
+            tfDone = true
             step(::closeTfMenu, 900)
             return
         }
         if (tfStage == 0) {
+            tfStage = 1
             val openWords = p.scanTfOpenWords.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
             val opener = nodes.firstOrNull { (t, n) -> n.isVisibleToUser && openWords.any { w -> t.text.lowercase().contains(w) } && t.text.length < 40 }
             if (opener != null) {
-                note("timeframe opener: ${opener.first.text}")
-                tfStage = 1
+                note("timeframe opener by text: ${opener.first.text}")
+                tfStage = 2
+                tfOpener = Rect(opener.first.left, opener.first.top, opener.first.right, opener.first.bottom)
                 safeClick(opener.second, opener.first)
-                step(::setTimeframe, 1000)
-                return
+                step(::setTimeframe, 1000); return
             }
         }
-        note("timeframe: not found. texts=" + nodes.take(30).joinToString("|") { it.first.text.take(14) })
-        tfDone = true; tfStage = 0
+        if (tfStage == 1) {
+            tfStage = 2
+            // The round "..." button at the top-left of the chart (no text): smallest clickable there.
+            val dm = svc.resources.displayMetrics
+            val btn = svc.clickables().filter { (r, _) ->
+                r.centerX() < dm.widthPixels * 0.18 && r.centerY() in (dm.heightPixels * 0.06).toInt()..(dm.heightPixels * 0.16).toInt() &&
+                    r.width() < dm.widthPixels / 4
+            }.minByOrNull { it.first.width() * it.first.height() }
+            if (btn != null) {
+                note("timeframe opener by place: ${btn.first.toShortString()}")
+                tfOpener = Rect(btn.first)
+                val r = btn.first
+                safeClick(btn.second, TradeScreen.Item("", r.left, r.top, r.right, r.bottom))
+                step(::setTimeframe, 1000); return
+            }
+        }
+        note("timeframe: no 1-minute button. visible texts=" + nodes.filter { it.second.isVisibleToUser }.take(60).joinToString("|") { it.first.text.take(16) })
+        tfDone = true
         status(L.t("ما لقيت زر فريم الدقيقة: حطه بإيدك مرة وحدة", "No 1-minute button found: set it yourself once"))
-        step(::openList, 1500)
+        step(::closeTfMenu, 300)
     }
 
+    /** Close the timeframe menu if it is still open: tap its button again, else Back. */
     private fun closeTfMenu() {
-        if (!svc.quotexFront()) svc.pressBackOnce()   // the menu still covers the chart
+        val words = prefs().scanTimeframeWords.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        val stillOpen = svc.readNodes()?.any { (t, n) -> n.isVisibleToUser && t.text.trim().lowercase() in words } == true
+        val o = tfOpener
+        if (tfStage > 0 && (stillOpen || !svc.quotexFront())) {
+            // Our known menu (the 1m button still shows): tap its button again. Anything else: Back.
+            if (stillOpen && o != null) safeClick(null, TradeScreen.Item("", o.left, o.top, o.right, o.bottom)) else svc.pressBackOnce()
+            note("timeframe menu closed (${if (stillOpen && o != null) "button" else "back"})")
+        }
+        tfStage = 0; tfOpener = null
         step(::openList, 900)
     }
 
@@ -315,7 +348,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
      * Click a list row / pair name / timeframe. Refused if the node or the tap point touches the
      * Buy/Sell buttons, or its text is a Buy/Sell word. Prefers the node's own click; a tap only as a fallback.
      */
-    private fun safeClick(node: AccessibilityNodeInfo, item: TradeScreen.Item): Boolean {
+    private fun safeClick(node: AccessibilityNodeInfo?, item: TradeScreen.Item): Boolean {
         val words = TradeScreen.words(prefs().buttonWords)
         if (TradeScreen.isButtonText(item.text, words)) return false
         var n: AccessibilityNodeInfo? = node

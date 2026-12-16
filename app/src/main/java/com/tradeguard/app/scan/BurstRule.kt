@@ -10,6 +10,8 @@ import kotlin.math.roundToInt
 object BurstRule {
 
     data class Settings(
+        /** Simple mode (Sameh, first tests): only "3 soldiers" = the last [candles] candles the same colour. Every other number is ignored. */
+        val simple: Boolean = false,
         /** Candles in a row, same colour, all big. */
         val candles: Int = 3,
         /** Burst bodies on average >= this many times the usual body (median of the candles before); none below 0.6x the usual. */
@@ -42,6 +44,13 @@ object BurstRule {
             return judge(c.dropLast(1), chartHeight, s)
         }
         val color = last.color
+        if (s.simple) {
+            var run = 0
+            for (i in c.indices.reversed()) { if (c[i].color == color) run++ else break }
+            val ok = run >= n
+            val why = if (ok) "$run soldiers in a row" else "only $run in a row"
+            return Result(ok, color == CandleReader.GREEN, minOf(100, run * 100 / n), run, why)
+        }
         var streak = 0
         for (i in c.indices.reversed()) { if (c[i].color == color) streak++ else break }
         val tail = c.takeLast(n)

@@ -365,6 +365,8 @@ class Prefs(context: Context, private val ledger: String? = null) {
     var scanMinPayout: Int get() = int("scan_min_payout", 85); set(v) = setInt("scan_min_payout", v.coerceIn(1, 100))
     /** Which pairs: all / otc / real. */
     var scanPairs: String get() = sp.getString("scan_pairs", "all") ?: "all"; set(v) = sp.edit().putString("scan_pairs", v).apply()
+    /** Simple mode: only N same-colour candles in a row (3 soldiers). The other numbers are kept but not used. Default on. */
+    var scanSimple: Boolean get() = sp.getBoolean("scan_simple", true); set(v) = sp.edit().putBoolean("scan_simple", v).apply()
     var scanCandles: Int get() = int("scan_candles", 3); set(v) = setInt("scan_candles", v.coerceIn(2, 8))
     var scanBigFactor: Double get() = getDouble("scan_big_factor", 1.5); set(v) = putDouble("scan_big_factor", v.coerceIn(1.0, 6.0))
     var scanMinBodyPct: Double get() = getDouble("scan_min_body_pct", 3.0); set(v) = putDouble("scan_min_body_pct", v.coerceIn(0.0, 30.0))
@@ -391,7 +393,7 @@ class Prefs(context: Context, private val ledger: String? = null) {
     var lastQuotexPkg: String get() = sp.getString("last_quotex_pkg", "") ?: ""; set(v) = sp.edit().putString("last_quotex_pkg", v).apply()
 
     fun burstSettings() = com.tradeguard.app.scan.BurstRule.Settings(
-        candles = scanCandles, bigFactor = scanBigFactor, minBodyPct = scanMinBodyPct,
+        simple = scanSimple, candles = scanCandles, bigFactor = scanBigFactor, minBodyPct = scanMinBodyPct,
         maxWickPct = scanMaxWickPct, maxStreak = scanMaxStreak, cleanPct = scanCleanPct,
     )
 

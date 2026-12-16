@@ -877,6 +877,19 @@ class ScreenWatcherService : AccessibilityService() {
         return scan.texts.zip(scan.textNodes)
     }
 
+    /** Visible clickable nodes of the app on screen (also those without text), with their bounds. */
+    fun clickables(): List<Pair<Rect, AccessibilityNodeInfo>> {
+        val root = appRoot() ?: return emptyList()
+        val out = ArrayList<Pair<Rect, AccessibilityNodeInfo>>()
+        fun walk(n: AccessibilityNodeInfo?, d: Int) {
+            if (n == null || d > MAX_DEPTH || out.size > 400) return
+            if (n.isClickable && n.isVisibleToUser) { val r = Rect(); n.getBoundsInScreen(r); if (!r.isEmpty) out.add(r to n) }
+            for (i in 0 until n.childCount) walk(n.getChild(i), d + 1)
+        }
+        walk(root, 0)
+        return out
+    }
+
     /** The Quotex pair list is open: 2+ visible pair names with a payout % beside them. */
     fun listOpen(): Boolean {
         val n = readNodes() ?: return false

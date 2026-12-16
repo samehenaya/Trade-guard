@@ -71,6 +71,19 @@ class ScanLogicTest {
         assertFalse(BurstRule.judge(base + (15 until 17).map { candle(it * 14, CandleReader.RED, 60) }, 1000, BurstRule.Settings()).ok)
     }
 
+    @Test fun simpleModeIsThreeSoldiers() {
+        val simple = BurstRule.Settings(simple = true)
+        val base = (0 until 10).map { candle(it * 14, if (it % 2 == 0) CandleReader.GREEN else CandleReader.RED, 20) }
+        // 3 small green in a row pass in simple mode (size and wicks ignored).
+        val three = base + (10 until 13).map { candle(it * 14, CandleReader.GREEN, 5, wick = 30) }
+        assertTrue(BurstRule.judge(three, 1000, simple).ok)
+        assertFalse(BurstRule.judge(three, 1000, BurstRule.Settings()).ok)
+        assertFalse(BurstRule.judge(base + (10 until 12).map { candle(it * 14, CandleReader.GREEN, 50) }, 1000, simple).ok)
+        // Sameh's 5 s screenshot ends in 4 greens: simple mode says yes (so the 1m timeframe matters).
+        val (c, h) = chart("s5_small")
+        assertTrue(BurstRule.judge(c, h, simple).ok)
+    }
+
     @Test fun pairListRows() {
         fun it(t: String, l: Int, top: Int) = PairList.Item(t, l, top, l + 200, top + 40)
         val items = listOf(
