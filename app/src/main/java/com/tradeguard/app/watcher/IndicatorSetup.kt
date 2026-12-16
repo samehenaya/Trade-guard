@@ -43,7 +43,7 @@ class IndicatorSetup(private val svc: ScreenWatcherService) {
         list = IndicatorSpec.parse(prefs().indicatorSpec)
         if (list.isEmpty()) { done(L.t("ما في مؤشرات بالضبط", "No indicators in Setup"), false); return }
         active = true
-        idx = 0; deleted = !prefs().indicatorDeleteFirst; tries = 0; scrolls = 0; paramIdx = 0; menuStage = 0; backs = 0
+        idx = 0; deleted = !prefs().indicatorDeleteFirst; tries = 0; scrolls = 0; paramIdx = 0; menuStage = 0; backs = 0; okTries = 0
         log = StringBuilder()
         status(L.t("افتح كوتكس على صفحة التداول…", "Open Quotex on the trade page…"))
         waitSince = now()
@@ -263,16 +263,54 @@ class IndicatorSetup(private val svc: ScreenWatcherService) {
 
     private fun fmt(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
 
+    private var okTries = 0
+
+    /** The settings page's Ok button (anywhere on the page, also below the screen). */
+    private fun okNode() = (svc.readNodes() ?: emptyList())
+        .filter { PairList.norm(it.first.text).replace("✓", "").trim().equals("ok", true) }.maxByOrNull { it.first.top }
+
+    /**
+     * Close the settings page with Ok. Quotex puts Ok at the very bottom of a long page, often below the
+     * screen: bring it into view (scroll), click it, then check the page really closed (Sameh's report:
+     * the Bollinger page stayed open). Tries click, finger tap and a scroll+tap before giving up.
+     */
     private fun pressOk() {
-        val nodes = vis()
-        val ok = nodes.filter { PairList.norm(it.first.text).replace("✓", "").trim().equals("ok", true) }.maxByOrNull { it.first.top }
         stepSize = 0.0; lastValue = Double.NaN; tapsDone = 0
-        if (ok == null) { note("${list[idx].name}: no Ok button"); idx++; step(::openMenu, 500); return }
-        note("${list[idx].name}: Ok")
-        tap(ok.first)
+        val ok = okNode()
+        if (ok == null) {
+            if (okTries > 0) { note("${list[idx].name}: closed"); nextIndicator(); return }
+            note("${list[idx].name}: no Ok button"); nextIndicator(); return
+        }
+        val h = dm().heightPixels; val d = dm().density
+        val onScreen = ok.first.top > h * 0.12 && ok.first.bottom < h - 110 * d
+        if (++okTries > 6) { note("${list[idx].name}: Ok did not close the page"); done(L.t("ما قدرت أسكّر نافذة ${list[idx].name}", "Could not close the ${list[idx].name} window"), false); return }
+        if (!onScreen) {
+            note("Ok at ${ok.first.cy}: scroll")
+            ok.second.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+            val w = dm().widthPixels
+            val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(
+                Path().apply { moveTo(w * 0.5f, h * 0.75f); lineTo(w * 0.5f, h * 0.25f) }, 0, 400)).build()
+            try { svc.dispatchGesture(g, null, null) } catch (e: Exception) { }
+            step(::pressOk, 900); return
+        }
+        // Odd tries: click the node (or its clickable parent); even: finger tap at its centre.
+        var clicked = false
+        if (okTries % 2 == 1) {
+            var n: AccessibilityNodeInfo? = ok.second; var depth = 0
+            while (n != null && !n.isClickable && depth < 4) { n = n.parent; depth++ }
+            svc.markOwnClick()
+            clicked = n?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        }
+        if (!clicked) tap(ok.first)
+        note("${list[idx].name}: Ok (${if (clicked) "click" else "tap"} at ${ok.first.cx},${ok.first.cy})")
+        step(::pressOk, 1200)   // comes back here: no Ok on screen = closed
+    }
+
+    private fun nextIndicator() {
+        okTries = 0
         idx++
         tries = 0
-        step(if (idx >= list.size) ::finishAll else ::openMenu, 1300)
+        step(if (idx >= list.size) ::finishAll else ::openMenu, 900)
     }
 
     private fun finishAll() {
