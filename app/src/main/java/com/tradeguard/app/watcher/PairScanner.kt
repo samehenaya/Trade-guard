@@ -155,7 +155,18 @@ class PairScanner(private val svc: ScreenWatcherService) {
         val words = tfWords()
         val nodes = svc.readNodes() ?: run { step(::setTimeframe, 600); return }
         val vis = nodes.filter { it.second.isVisibleToUser }
+        val dm0 = svc.resources.displayMetrics
+        val leftCol = dm0.widthPixels / 5
         val tf = vis.firstOrNull { (t, _) -> t.text.trim().lowercase() in words }
+        // Quotex: "..." opens a column on the left; its timeframe button shows the current one ("5s").
+        // "1m" there = already on 1 minute: nothing to change.
+        if (tf != null && tf.first.cx < leftCol) {
+            note("timeframe: already 1m")
+            status(L.t("الفريم دقيقة", "Timeframe is 1 minute"))
+            tfDone = true
+            step(::closeTfMenu, 300)
+            return
+        }
         if (tf != null) {
             val ok = safeClick(tf.second, tf.first)
             note("timeframe: clicked '${tf.first.text}' ok=$ok")
@@ -166,7 +177,15 @@ class PairScanner(private val svc: ScreenWatcherService) {
         }
         val chips = vis.filter { tfChip.matches(it.first.text.trim()) }.map { it.first.text.trim() }
         if (chips.isNotEmpty()) note("timeframe chips seen: " + chips.take(20).joinToString(" "))
-        if (tfClicks < 5) {
+        if (tfClicks < 6) {
+            // The current-timeframe button in the left column ("5s"): opens the grid with 1m.
+            val cur = vis.firstOrNull { (t, _) -> tfChip.matches(t.text.trim()) && t.cx < leftCol && "c:" + t.text !in tfTried }
+            if (cur != null) {
+                tfTried.add("c:" + cur.first.text); tfClicks++
+                note("timeframe: open grid from '${cur.first.text}'")
+                safeClick(cur.second, cur.first)
+                step(::setTimeframe, 1000); return
+            }
             // A visible "time frame" button / menu entry not tried yet.
             val openWords = p.scanTfOpenWords.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
             val opener = vis.firstOrNull { (t, _) -> t.text.length < 40 && openWords.any { w -> t.text.lowercase().contains(w) } && "t:" + t.text !in tfTried }
@@ -193,7 +212,12 @@ class PairScanner(private val svc: ScreenWatcherService) {
                     safeClick(btn.second, TradeScreen.Item("", r.left, r.top, r.right, r.bottom))
                     step(::setTimeframe, 1100); return
                 }
-                note("timeframe: no top-left button")
+                // Not exposed as a button: tap where Quotex draws "..." (top-left of the chart).
+                val x = (dm.widthPixels * 0.071).toInt(); val y = (dm.heightPixels * 0.112).toInt()
+                note("timeframe: no top-left button, tap at $x,$y")
+                tfOpener = Rect(x - 10, y - 10, x + 10, y + 10)
+                safeClick(null, TradeScreen.Item("", x - 10, y - 10, x + 10, y + 10))
+                step(::setTimeframe, 1100); return
             }
         }
         note("timeframe: no 1-minute button. visible texts=" + vis.take(70).joinToString("|") { it.first.text.take(16) })
