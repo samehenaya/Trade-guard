@@ -472,7 +472,7 @@ class ScreenWatcherService : AccessibilityService() {
                 val onQuotex = pkg == quotexPkg && now - lastQuotexAt < 4_000L && quotexFrontNow()
                 if (onQuotex) ensureTicking()
                 when {
-                    onQuotex && (scanner.active || now < badgeOffUntil) -> overlay.hideBadge()
+                    onQuotex && (scanner.active || indicators.active || now < badgeOffUntil) -> overlay.hideBadge()
                     onQuotex -> {
                         val lock = prefs.activeLock()
                         val bal = if (prefs.lastBalance.isNaN()) "—" else money(prefs.lastBalance)

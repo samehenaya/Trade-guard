@@ -43,7 +43,7 @@ class IndicatorSetup(private val svc: ScreenWatcherService) {
         list = IndicatorSpec.parse(prefs().indicatorSpec)
         if (list.isEmpty()) { done(L.t("ما في مؤشرات بالضبط", "No indicators in Setup"), false); return }
         active = true
-        idx = 0; deleted = !prefs().indicatorDeleteFirst; tries = 0; scrolls = 0; paramIdx = 0
+        idx = 0; deleted = !prefs().indicatorDeleteFirst; tries = 0; scrolls = 0; paramIdx = 0; menuStage = 0
         log = StringBuilder()
         status(L.t("افتح كوتكس على صفحة التداول…", "Open Quotex on the trade page…"))
         waitSince = now()
@@ -109,30 +109,46 @@ class IndicatorSetup(private val svc: ScreenWatcherService) {
         step(::waitQuotex, 500)
     }
 
-    /** "..." then the Indicators button (the one under the timeframe chip in the left column). */
+    private var dotsY = 0
+    private var dotsX = 0
+    private var menuStage = 0
+
+    /**
+     * "..." then the Indicators button. Quotex's left column (his video, 1080x2400): "..." at y 265,
+     * then pencil 395, timeframe 522, Indicators 650, all ~46 dp apart. So after "...", Indicators =
+     * 3 steps below it. Checked by the "Indicators" page title; what it sees goes to the log.
+     */
     private fun openMenu() {
         val nodes = vis()
-        if (indicatorsOpen(nodes)) { tries = 0; step(::inList, 200); return }
-        if (++tries > 4) { done(L.t("ما قدرت أفتح قائمة المؤشرات", "Could not open the indicator list"), false); return }
-        val w = dm().widthPixels; val h = dm().heightPixels
+        if (indicatorsOpen(nodes)) { tries = 0; menuStage = 0; step(::inList, 200); return }
+        val w = dm().widthPixels; val h = dm().heightPixels; val d = dm().density
         val leftCol = w / 5
-        val chip = nodes.firstOrNull { it.first.cx < leftCol && Regex("(?i)^\\d{1,2}\\s?[smhd]$").matches(PairList.norm(it.first.text)) }
-        if (chip == null) {
-            // Column not open yet: tap "...".
-            val dots = svc.clickables().filter { (r, _) -> r.centerX() < leftCol && r.centerY() in (h * 0.06).toInt()..(h * 0.16).toInt() }.minByOrNull { it.first.top }
-            val x = dots?.first?.centerX() ?: (w * 0.071).toInt(); val y = dots?.first?.centerY() ?: (h * 0.112).toInt()
-            note("open ... at $x,$y")
-            tap(x, y)
-            step(::openMenu, 1100); return
+        if (menuStage == 0) {
+            if (++tries > 3) {
+                note("indicators page not found; texts=" + nodes.take(40).joinToString("|") { "${it.first.text.take(14)}@${it.first.left},${it.first.top}" })
+                done(L.t("ما قدرت أفتح قائمة المؤشرات", "Could not open the indicator list"), false); return
+            }
+            // Column already open (timeframe chip in it)? Then go straight to the Indicators button.
+            val chip = nodes.firstOrNull { it.first.cx < leftCol && it.first.cy in (h * 0.15).toInt()..(h * 0.3).toInt() && Regex("(?i)^\\d{1,2}\\s?[smhd]$").matches(PairList.norm(it.first.text)) }
+            if (chip != null) {
+                val gap = (46 * d).toInt()
+                dotsX = chip.first.cx; dotsY = chip.first.cy - 2 * gap
+                note("column open (chip '${chip.first.text}' at ${chip.first.cy})")
+                menuStage = 1; step(::openMenu, 100); return
+            }
+            // Where Quotex draws "..." on his phone (from his video): a fixed spot works where the node does not.
+            dotsX = (w * 0.071).toInt(); dotsY = (h * 0.112).toInt()
+            note("tap ... at $dotsX,$dotsY")
+            tap(dotsX, dotsY)
+            menuStage = 1
+            step(::openMenu, 1000); return
         }
-        // Indicators = next button below the timeframe chip (same spacing as chip - previous button).
-        val below = svc.clickables().filter { (r, _) -> r.centerX() < leftCol && r.centerY() > chip.first.bottom + 4 }.minByOrNull { it.first.top }
-        val gap = (chip.first.cy - (h * 0.112).toInt()) / 2
-        val x = below?.first?.centerX() ?: chip.first.cx
-        val y = below?.first?.centerY() ?: (chip.first.cy + maxOf(gap, (50 * dm().density).toInt()))
-        note("open indicators at $x,$y (chip '${chip.first.text}' at ${chip.first.cy})")
+        // Stage 1: tap Indicators, 3 buttons below "...".
+        val x = dotsX; val y = dotsY + 3 * (46 * d).toInt()
+        note("tap Indicators at $x,$y")
         tap(x, y)
-        step(::openMenu, 1200)
+        menuStage = 0
+        step(::openMenu, 1300)
     }
 
     private fun inList() {
