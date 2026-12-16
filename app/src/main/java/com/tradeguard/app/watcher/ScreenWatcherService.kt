@@ -176,6 +176,7 @@ class ScreenWatcherService : AccessibilityService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        scanner.stop("")
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(pollRunnable)
         handler.removeCallbacks(hourRunnable)
@@ -255,7 +256,10 @@ class ScreenWatcherService : AccessibilityService() {
         if (box == null || timer == null) {
             lastSeen += " no-panel"
             if (pkg != quotexPkg) return
-        } else { panelPkg = pkg; panelSeenAt = now }
+        } else {
+            panelPkg = pkg; panelSeenAt = now
+            if (prefs.lastQuotexPkg != pkg) prefs.lastQuotexPkg = pkg
+        }
         quotexPkg = pkg
         lastQuotexAt = now
         lastSeen += " btn=${box != null} timer=${timer ?: "-"}"
@@ -467,6 +471,7 @@ class ScreenWatcherService : AccessibilityService() {
                 val onQuotex = pkg == quotexPkg && now - lastQuotexAt < 4_000L && quotexFrontNow()
                 if (onQuotex) ensureTicking()
                 when {
+                    onQuotex && (scanner.active || now < badgeOffUntil) -> overlay.hideBadge()
                     onQuotex -> {
                         val lock = prefs.activeLock()
                         val bal = if (prefs.lastBalance.isNaN()) "—" else money(prefs.lastBalance)
@@ -497,6 +502,7 @@ class ScreenWatcherService : AccessibilityService() {
 
     /** A click on a Buy/Sell button inside Quotex (the user's own press). */
     private fun onClick(prefs: Prefs, event: AccessibilityEvent) {
+        if (SystemClock.elapsedRealtime() - ownClickAt < 2_000L) return   // the scanner's own tap on a pair, not a trade
         val words = TradeScreen.words(prefs.buttonWords)
         val texts = ArrayList<String>()
         event.text?.forEach { if (it != null) texts.add(it.toString()) }
@@ -836,6 +842,84 @@ class ScreenWatcherService : AccessibilityService() {
             if (overlay.mode.isNotEmpty()) append('(').append(overlay.mode).append(')')
             if (overlay.lastError.isNotEmpty()) append(" · err=").append(overlay.lastError.take(120))
         }
+    }
+
+    // ---------------- Pair scanner hooks ----------------
+    val scanner: PairScanner by lazy { PairScanner(this) }
+    private var ownClickAt = 0L
+    private var badgeOffUntil = 0L
+
+    fun markOwnClick() { ownClickAt = SystemClock.elapsedRealtime() }
+    fun hideBadgeFor(ms: Long) { badgeOffUntil = SystemClock.elapsedRealtime() + ms; overlay.hideBadge() }
+    fun tradeRunning() = SystemClock.elapsedRealtime() < pressUntil
+    fun quotexFront(): Boolean = try { quotexInFront(Prefs(this)) } catch (e: Exception) { false }
+    fun pressBackOnce() { performGlobalAction(GLOBAL_ACTION_BACK) }
+
+    /** Opens the app Quotex last ran in (the Quotex web app, or the browser it lives in). */
+    fun launchQuotex(): Boolean {
+        val pkg = Prefs(this).lastQuotexPkg.ifEmpty { quotexPkg ?: "" }
+        if (pkg.isEmpty()) return false
+        return try {
+            val i = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(i); true
+        } catch (e: Exception) { false }
+    }
+
+    /** Every text on screen now (visible or not) with its node. Null if no app window. */
+    fun readNodes(): List<Pair<TradeScreen.Item, AccessibilityNodeInfo>>? {
+        val root = appRoot() ?: return null
+        val pkg = root.packageName?.toString() ?: return null
+        if (neverLock(pkg)) return null
+        val scan = Scan()
+        collect(root, scan, 0)
+        return scan.texts.zip(scan.textNodes)
+    }
+
+    /** The Quotex pair list is open: 2+ visible pair names with a payout % beside them. */
+    fun listOpen(): Boolean {
+        val n = readNodes() ?: return false
+        val vis = n.filter { it.second.isVisibleToUser }
+            .map { com.tradeguard.app.scan.PairList.Item(it.first.text, it.first.left, it.first.top, it.first.right, it.first.bottom) }
+        return com.tradeguard.app.scan.PairList.rows(vis).size >= 2
+    }
+
+    /** Pair shown in the trade panel now (the lowest visible pair name). */
+    fun currentPair(): String {
+        val n = readNodes() ?: return lastPair
+        return n.filter { it.second.isVisibleToUser && com.tradeguard.app.scan.PairList.isPairName(it.first.text) }
+            .maxByOrNull { it.first.top }?.first?.text?.trim() ?: lastPair
+    }
+
+    /** Buy/Sell buttons with a safety margin: the scanner never taps inside. */
+    fun buySellArea(): Rect? {
+        val b = buttons ?: return null
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        return Rect(b.left - pad, b.top - pad, b.right + pad, b.bottom + pad)
+    }
+
+    /** Chart area in screenshot pixels: under the header, above the time axis and pair row, left of the price strip. */
+    fun chartRegion(): com.tradeguard.app.scan.CandleReader.Region? {
+        val wm = getSystemService(android.view.WindowManager::class.java)
+        val full = if (android.os.Build.VERSION.SDK_INT >= 30) wm.maximumWindowMetrics.bounds
+            else Rect(0, 0, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        val w = full.width(); val h = full.height()
+        val pairRowTop = readNodes()?.filter { it.second.isVisibleToUser && com.tradeguard.app.scan.PairList.isPairName(it.first.text) }
+            ?.maxByOrNull { it.first.top }?.first?.top ?: -1
+        val bottom = if (pairRowTop > h / 2) pairRowTop - (h * 0.045).toInt() else (h * 0.62).toInt()
+        val top = (h * 0.12).toInt()
+        if (bottom - top < h / 5) return null
+        return com.tradeguard.app.scan.CandleReader.Region(0, top, (w * 0.86).toInt(), bottom)
+    }
+
+    fun overlayScan(text: String?) {
+        if (text == null) { overlay.hideScan(); return }
+        overlay.showScan(text, found = false) { scanner.stop(L.t("وقّفت البحث", "You stopped the scan")) }
+    }
+
+    fun overlayScanFound(text: String) {
+        overlay.showScan(text, found = true) { overlay.hideScan() }
+        handler.postDelayed({ if (!scanner.active) overlay.hideScan() }, 15_000L)
     }
 
     /** Root of the app window under our glass: never our own overlay windows. */

@@ -274,5 +274,55 @@ class GlassOverlay(private val service: AccessibilityService) {
         badgeView = null
     }
 
-    fun hideAll() { hidePress(); hideLock(); hidePlus(); hideBanner(); hideArmed() }
+    // ---------------- Pair scanner bar ----------------
+    private var scanView: LinearLayout? = null
+    private var scanText: TextView? = null
+    private var scanBtn: TextView? = null
+
+    /**
+     * Small bar at the very bottom (over Quotex's tab bar, never over Buy/Sell or the chart) while the
+     * scanner runs: what it is doing + a Stop button. [found] = green result bar with an OK button.
+     */
+    fun showScan(text: String, found: Boolean, onButton: () -> Unit) {
+        val c = service
+        var v = scanView
+        if (v == null) {
+            val t = TextView(c).apply {
+                textSize = Ui.T.BODY_SM; typeface = Ui.face(c, 500); maxLines = 2
+                setTextColor(Tokens.DARK.text1)
+            }
+            val b = TextView(c).apply {
+                textSize = Ui.T.BODY_SM; typeface = Ui.face(c, 600)
+                val px = dp(c, Tokens.SPACE_3); val py = dp(c, Tokens.SPACE_1)
+                setPadding(px, py, px, py)
+            }
+            v = LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val px = dp(c, Tokens.SPACE_3); val py = dp(c, Tokens.SPACE_2)
+                setPadding(px, py, dp(c, Tokens.SPACE_2), py)
+                addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(c, Tokens.SPACE_2) })
+            }
+            val p = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.BOTTOM or Gravity.START
+                y = dp(c, 24)
+            }
+            if (!add(v, p)) return
+            scanView = v; scanText = t; scanBtn = b
+        }
+        scanText?.text = text
+        scanBtn?.text = if (found) L.t("تمام", "OK") else L.t("وقّف", "Stop")
+        scanBtn?.setTextColor(Tokens.DARK.onColor)
+        scanBtn?.background = Ui.rounded(c, if (found) Tokens.DARK.up else Tokens.DARK.down, Tokens.RADIUS_PILL)
+        scanBtn?.setOnClickListener { onButton() }
+        v.background = Ui.rounded(c, Tokens.DARK.surface2, Tokens.RADIUS_LG, if (found) Tokens.DARK.up else Tokens.DARK.border)
+    }
+
+    fun hideScan() {
+        scanView?.let { try { wm.removeView(it) } catch (e: Exception) { } }
+        scanView = null; scanText = null; scanBtn = null
+    }
+
+    fun hideAll() { hidePress(); hideLock(); hidePlus(); hideBanner(); hideArmed(); hideScan() }
 }

@@ -1,0 +1,363 @@
+package com.tradeguard.app.watcher
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Bitmap
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.Display
+import android.view.accessibility.AccessibilityNodeInfo
+import com.tradeguard.app.core.Prefs
+import com.tradeguard.app.guard.TradeScreen
+import com.tradeguard.app.profit.Notifier
+import com.tradeguard.app.scan.BurstRule
+import com.tradeguard.app.scan.CandleReader
+import com.tradeguard.app.scan.PairList
+import com.tradeguard.app.ui.L
+import java.util.concurrent.Executors
+
+/**
+ * Pair scanner ("Start scan"). Goes through the Quotex pair list on the 1-minute chart, takes a
+ * screenshot of each chart, and stops on the first clean burst with a notification.
+ *
+ * It only opens the pair list, taps a pair name, scrolls the list and (once) picks the 1-minute
+ * timeframe. It NEVER touches Buy/Sell, the stake or the timer, and never opens a trade:
+ * every tap is checked against the Buy/Sell buttons first.
+ */
+class PairScanner(private val svc: ScreenWatcherService) {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+
+    @Volatile var active = false
+        private set
+    private var startedAt = 0L
+    private var deadline = 0L
+    private val visited = HashSet<String>()
+    private var checked = 0
+    private var round = 0
+    private var scrolls = 0
+    private var target = ""
+    private var targetPayout = 0
+    private var waitSince = 0L
+    private var notFrontSince = 0L
+    private var tfDone = false
+    private var listFails = 0
+    private var lastRowsSig = ""
+    private var foundInRound = 0
+    private var log = StringBuilder()
+
+    private fun prefs() = Prefs(svc)
+
+    fun start() {
+        if (active) return
+        if (Build.VERSION.SDK_INT < 30) { finish(L.t("البحث بدو أندرويد 11 أو أحدث", "Scanning needs Android 11 or newer"), false); return }
+        active = true
+        val p = prefs()
+        startedAt = SystemClock.elapsedRealtime()
+        deadline = startedAt + p.scanMaxMinutes * 60_000L
+        visited.clear(); checked = 0; round = 1; scrolls = 0; tfDone = !p.scanSetTimeframe; listFails = 0; foundInRound = 0
+        log = StringBuilder()
+        notFrontSince = 0L
+        status(L.t("بفتح كوتكس…", "Opening Quotex…"))
+        if (!svc.quotexFront()) svc.launchQuotex()
+        waitSince = now()
+        step(::waitQuotex, 600)
+    }
+
+    /** Stop button, or the user did something himself (pressed Buy/Sell, left Quotex, a lock came up). */
+    fun stop(why: String) {
+        if (!active) return
+        finish(why, false)
+    }
+
+    private fun finish(text: String, found: Boolean) {
+        active = false
+        handler.removeCallbacksAndMessages(null)
+        prefs().scanStatus = text
+        prefs().scanLog = log.toString().takeLast(3000)
+        svc.overlayScan(null)
+        if (found) svc.overlayScanFound(text)
+    }
+
+    private fun now() = SystemClock.elapsedRealtime()
+
+    private fun step(next: () -> Unit, delayMs: Long) {
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed({
+            if (!active) return@postDelayed
+            try {
+                if (!guardOk()) return@postDelayed
+                next()
+            } catch (e: Throwable) {
+                note("error ${e.javaClass.simpleName} ${e.message}")
+                finish(L.t("وقف البحث: خطأ ", "Scan stopped: error ") + e.javaClass.simpleName, false)
+            }
+        }, delayMs)
+    }
+
+    /** Checks before every step. */
+    private fun guardOk(): Boolean {
+        val p = prefs()
+        if (now() > deadline) { finish(L.t("خلص وقت البحث (${p.scanMaxMinutes} دقيقة)", "Scan time is over (${p.scanMaxMinutes} min)"), false); return false }
+        if (p.activeLock() != null) { finish(L.t("وقف البحث: كوتكس مقفول", "Scan stopped: Quotex is locked"), false); return false }
+        if (svc.tradeRunning()) { finish(L.t("وقف البحث: فتحت صفقة", "Scan stopped: you opened a trade"), false); return false }
+        return true
+    }
+
+    private fun status(text: String) {
+        prefs().scanStatus = text
+        if (active) svc.overlayScan(text)
+    }
+
+    private fun note(s: String) { log.append(s).append('\n'); if (log.length > 6000) log.delete(0, 2000) }
+
+    // ---------------- Steps ----------------
+
+    private fun waitQuotex() {
+        if (svc.quotexFront()) { step(if (tfDone) ::openList else ::setTimeframe, 800); return }
+        if (now() - waitSince > 15_000L) {
+            finish(L.t("افتح كوتكس على صفحة التداول وجرّب مرة تانية", "Open Quotex on the trade page and try again"), false); return
+        }
+        step(::waitQuotex, 500)
+    }
+
+    /** Leaving Quotex for more than 4 s stops the scan (the user took over). */
+    private fun stillOnQuotex(): Boolean {
+        if (svc.quotexFront() || svc.listOpen()) { notFrontSince = 0L; return true }
+        if (notFrontSince == 0L) notFrontSince = now()
+        if (now() - notFrontSince > 4_000L) { finish(L.t("وقف البحث: طلعت من كوتكس", "Scan stopped: you left Quotex"), false); return false }
+        return true
+    }
+
+    private var tfStage = 0
+    /** Once per scan: pick the 1-minute timeframe if Quotex shows a way to it. Otherwise the user sets it once. */
+    private fun setTimeframe() {
+        val p = prefs()
+        val words = p.scanTimeframeWords.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        val nodes = svc.readNodes() ?: run { step(::setTimeframe, 600); return }
+        val tf = nodes.firstOrNull { (t, n) -> t.text.trim().lowercase() in words && n.isVisibleToUser }
+        if (tf != null && tfStage > 0) {
+            val ok = safeClick(tf.second, tf.first)
+            note("timeframe click ${tf.first.text} ok=$ok")
+            tfDone = true; tfStage = 0
+            step(::closeTfMenu, 900)
+            return
+        }
+        if (tfStage == 0) {
+            val openWords = p.scanTfOpenWords.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+            val opener = nodes.firstOrNull { (t, n) -> n.isVisibleToUser && openWords.any { w -> t.text.lowercase().contains(w) } && t.text.length < 40 }
+            if (opener != null) {
+                note("timeframe opener: ${opener.first.text}")
+                tfStage = 1
+                safeClick(opener.second, opener.first)
+                step(::setTimeframe, 1000)
+                return
+            }
+        }
+        note("timeframe: not found. texts=" + nodes.take(30).joinToString("|") { it.first.text.take(14) })
+        tfDone = true; tfStage = 0
+        status(L.t("ما لقيت زر فريم الدقيقة: حطه بإيدك مرة وحدة", "No 1-minute button found: set it yourself once"))
+        step(::openList, 1500)
+    }
+
+    private fun closeTfMenu() {
+        if (!svc.quotexFront()) svc.pressBackOnce()   // the menu still covers the chart
+        step(::openList, 900)
+    }
+
+    private fun openList() {
+        if (!stillOnQuotex()) return
+        if (svc.listOpen()) { step(::pickFromList, 300); return }
+        val nodes = svc.readNodes() ?: run { step(::openList, 600); return }
+        val pair = nodes.filter { (t, n) -> PairList.isPairName(t.text) && n.isVisibleToUser }.maxByOrNull { it.first.top }
+        if (pair == null) {
+            listFails++
+            if (listFails > 6) { finish(L.t("ما لقيت اسم الزوج على الشاشة", "Could not find the pair name on screen"), false); return }
+            step(::openList, 800); return
+        }
+        safeClick(pair.second, pair.first)
+        status(L.t("بفتح قائمة الأزواج…", "Opening the pair list…"))
+        waitSince = now()
+        step(::pickFromList, 1200)
+    }
+
+    private fun pickFromList() {
+        val p = prefs()
+        val nodes = svc.readNodes() ?: run { step(::pickFromList, 600); return }
+        val items = nodes.map { PairList.Item(it.first.text, it.first.left, it.first.top, it.first.right, it.first.bottom) }
+        val rows = PairList.rows(items).filter { r -> nodes.first { it.first.text == r.item.text && it.first.top == r.item.top }.second.isVisibleToUser }
+        if (rows.size < 2) {
+            if (now() - waitSince < 3_000L) { step(::pickFromList, 500); return }
+            listFails++
+            note("list not open; texts=" + nodes.take(30).joinToString("|") { it.first.text.take(14) })
+            if (listFails > 4) { finish(L.t("ما قدرت أفتح قائمة الأزواج", "Could not open the pair list"), false); return }
+            step(::openList, 600); return
+        }
+        listFails = 0
+        val pick = PairList.next(rows, p.scanMinPayout, visited, p.scanPairs, "")
+        if (pick == null) {
+            val sig = rows.joinToString(",") { it.name }
+            if (sig == lastRowsSig || scrolls >= 25) { newRound(rows); return }
+            lastRowsSig = sig
+            scrolls++
+            if (!scrollList(rows, forward = true)) { newRound(rows); return }
+            step(::pickFromList, 800); return
+        }
+        lastRowsSig = ""
+        visited.add(PairList.key(pick.name))
+        val node = nodes.first { it.first.text == pick.item.text && it.first.top == pick.item.top }
+        target = pick.name; targetPayout = pick.payout
+        checked++; foundInRound++
+        status(L.t("بفحص ${pick.name} ${pick.payout}% (رقم $checked)", "Checking ${pick.name} ${pick.payout}% (#$checked)"))
+        if (!safeClick(node.second, node.first)) { note("click refused ${pick.name}"); step(::pickFromList, 400); return }
+        waitSince = now()
+        step(::waitChart, 900)
+    }
+
+    private fun newRound(rows: List<PairList.Row>) {
+        if (foundInRound == 0) {
+            finish(L.t("ما في أزواج نسبتها ${prefs().scanMinPayout}% أو أكثر", "No pairs at ${prefs().scanMinPayout}% or more"), false); return
+        }
+        note("round $round done, checked $checked")
+        round++; visited.clear(); scrolls = 0; foundInRound = 0; lastRowsSig = ""
+        status(L.t("لفة جديدة ($round)…", "New round ($round)…"))
+        backRows = rows; backLeft = 25; lastRowsSig = ""
+        step(::scrollBack, 300)
+    }
+
+    private var backRows: List<PairList.Row> = emptyList()
+    private var backLeft = 0
+    /** Back to the top of the list, one scroll at a time, until the rows stop changing. */
+    private fun scrollBack() {
+        val nodes = svc.readNodes()
+        val rows = nodes?.let { n -> PairList.rows(n.map { PairList.Item(it.first.text, it.first.left, it.first.top, it.first.right, it.first.bottom) }) } ?: backRows
+        val sig = rows.joinToString(",") { it.name }
+        if (rows.size < 2 || backLeft <= 0 || sig == lastRowsSig || !scrollList(rows, forward = false)) {
+            lastRowsSig = ""
+            step(if (rows.size < 2) ::openList else ::pickFromList, 600); return
+        }
+        lastRowsSig = sig; backLeft--
+        step(::scrollBack, 600)
+    }
+
+    private fun waitChart() {
+        if (svc.listOpen() && now() - waitSince < 4_000L) { step(::waitChart, 400); return }
+        if (!stillOnQuotex()) return
+        val cur = svc.currentPair()
+        if (PairList.key(cur) != PairList.key(target) && now() - waitSince < 5_000L) { step(::waitChart, 400); return }
+        val p = prefs()
+        val settle = p.scanSettleSec * 1000L + (if (p.autoZoomOut) 2_500L else 0L)
+        step(::shoot, settle)
+    }
+
+    private fun shoot() {
+        if (!stillOnQuotex()) return
+        if (svc.listOpen()) { step(::pickFromList, 300); return }
+        val region = svc.chartRegion() ?: run { note("no chart region"); step(::openList, 500); return }
+        svc.hideBadgeFor(1500)
+        handler.postDelayed({ if (active) capture(region) }, 150)
+    }
+
+    @android.annotation.TargetApi(30)
+    private fun capture(region: CandleReader.Region) {
+        svc.takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : AccessibilityService.TakeScreenshotCallback {
+            override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
+                var verdict: BurstRule.Result? = null
+                var candles = 0
+                try {
+                    val hb = shot.hardwareBuffer
+                    val bmp = Bitmap.wrapHardwareBuffer(hb, shot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)
+                    hb.close()
+                    if (bmp != null) {
+                        val w = bmp.width; val h = bmp.height
+                        val px = IntArray(w * h)
+                        bmp.getPixels(px, 0, w, 0, 0, w, h)
+                        bmp.recycle()
+                        val c = CandleReader.read(px, w, region)
+                        candles = c.size
+                        verdict = BurstRule.judge(c, region.height, prefs().burstSettings())
+                    }
+                } catch (e: Throwable) { note("shot error ${e.javaClass.simpleName}") }
+                handler.post { onVerdict(verdict, candles) }
+            }
+            override fun onFailure(errorCode: Int) {
+                handler.post { note("screenshot failed $errorCode"); if (active) step(::openList, 1200) }
+            }
+        })
+    }
+
+    private fun onVerdict(v: BurstRule.Result?, candles: Int) {
+        if (!active) return
+        note("$target ${targetPayout}%: candles=$candles ${v?.why ?: "no reading"} score=${v?.score}")
+        if (v != null && v.ok) {
+            val dir = if (v.up) L.t("صاعد", "UP") else L.t("هابط", "DOWN")
+            val side = if (v.up) L.t("شراء", "Buy") else L.t("بيع", "Sell")
+            val text = L.t(
+                "اندفاع $dir على $target ($targetPayout%). جرّب صفقة 5 أو 10 ثواني $side.",
+                "$dir burst on $target ($targetPayout%). Try a 5 or 10 second $side.",
+            )
+            Notifier.show(svc, L.t("لقيت شارت نظيف", "Clean chart found"), text)
+            prefs().scanLastFound = "${System.currentTimeMillis()}|$target|${if (v.up) "UP" else "DOWN"}|${v.score}"
+            finish(text, true)
+            return
+        }
+        status(L.t("$target: ما في اندفاع نظيف، الزوج الجاي…", "$target: no clean burst, next pair…"))
+        step(::openList, 400)
+    }
+
+    // ---------------- Safe actions ----------------
+
+    /**
+     * Click a list row / pair name / timeframe. Refused if the node or the tap point touches the
+     * Buy/Sell buttons, or its text is a Buy/Sell word. Prefers the node's own click; a tap only as a fallback.
+     */
+    private fun safeClick(node: AccessibilityNodeInfo, item: TradeScreen.Item): Boolean {
+        val words = TradeScreen.words(prefs().buttonWords)
+        if (TradeScreen.isButtonText(item.text, words)) return false
+        var n: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (n != null && !n.isClickable && depth < 6) { n = n.parent; depth++ }
+        val danger = svc.buySellArea()
+        if (n != null && n.isClickable) {
+            val r = Rect(); n.getBoundsInScreen(r)
+            val txt = (n.text ?: n.contentDescription)?.toString() ?: ""
+            val hitsButtons = danger != null && Rect.intersects(r, danger) && !svc.listOpen()
+            if (!hitsButtons && !TradeScreen.isButtonText(txt, words) && r.height() < svc.resources.displayMetrics.heightPixels / 3) {
+                svc.markOwnClick()
+                if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            }
+        }
+        val x = item.cx.toFloat(); val y = item.cy.toFloat()
+        if (danger != null && danger.contains(x.toInt(), y.toInt()) && !svc.listOpen()) { note("tap refused near Buy/Sell"); return false }
+        svc.markOwnClick()
+        val path = Path().apply { moveTo(x, y) }
+        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build()
+        return try { svc.dispatchGesture(g, null, null) } catch (e: Exception) { false }
+    }
+
+    private fun scrollList(rows: List<PairList.Row>, forward: Boolean): Boolean {
+        val nodes = svc.readNodes() ?: return false
+        val first = rows.firstOrNull() ?: return false
+        var n: AccessibilityNodeInfo? = nodes.firstOrNull { it.first.text == first.item.text && it.first.top == first.item.top }?.second
+        var depth = 0
+        while (n != null && !n.isScrollable && depth < 12) { n = n.parent; depth++ }
+        if (n != null && n.isScrollable) {
+            return n.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+        }
+        // No scrollable node (web list): a slow swipe inside the list, between its first and last rows.
+        val top = rows.minOf { it.item.top }; val bottom = rows.maxOf { it.item.bottom }
+        if (bottom - top < 200) return false
+        val x = rows.first().item.cx.toFloat()
+        val a = top + (bottom - top) * 0.8f; val b = top + (bottom - top) * 0.2f
+        val danger = svc.buySellArea()
+        if (danger != null && !svc.listOpen() && (danger.contains(x.toInt(), a.toInt()) || danger.contains(x.toInt(), b.toInt()))) return false
+        val path = Path().apply { if (forward) { moveTo(x, a); lineTo(x, b) } else { moveTo(x, b); lineTo(x, a) } }
+        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 500)).build()
+        return try { svc.dispatchGesture(g, null, null) } catch (e: Exception) { false }
+    }
+}

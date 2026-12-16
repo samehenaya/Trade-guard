@@ -1,0 +1,77 @@
+package com.tradeguard.app
+
+import com.tradeguard.app.scan.BurstRule
+import com.tradeguard.app.scan.CandleReader
+import com.tradeguard.app.scan.PairList
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import javax.imageio.ImageIO
+
+class ScanLogicTest {
+
+    private fun chart(name: String): Pair<List<CandleReader.Candle>, Int> {
+        val img = ImageIO.read(javaClass.getResourceAsStream("/charts/$name"))
+        val w = img.width; val h = img.height
+        val px = img.getRGB(0, 0, w, h, null, 0, w)
+        val region = CandleReader.Region(0, 0, (w * 0.86).toInt(), h)
+        return CandleReader.read(px, w, region) to region.height
+    }
+
+    @Test fun colours() {
+        assertEquals(CandleReader.GREEN, CandleReader.classify(0xFF14B25E.toInt()))
+        assertEquals(CandleReader.RED, CandleReader.classify(0xFFE8483A.toInt()))
+        assertEquals(CandleReader.NONE, CandleReader.classify(0xFF1D2030.toInt()))   // background
+        assertEquals(CandleReader.NONE, CandleReader.classify(0xFF3B8BF6.toInt()))   // blue price tag
+        assertEquals(CandleReader.NONE, CandleReader.classify(0xFF3A3328.toInt()))   // Bollinger fill
+    }
+
+    @Test fun oneMinuteBurstFromSamehIsFound() {
+        val (c, h) = chart("m1_burst_up.jpg")
+        assertTrue("candles ${c.size}", c.size in 35..60)
+        val r = BurstRule.judge(c, h, BurstRule.Settings())
+        assertTrue(r.why, r.ok)
+        assertTrue(r.up)
+    }
+
+    @Test fun smallFiveSecondCandlesAreNotABurst() {
+        val (c, h) = chart("s5_small.jpg")
+        assertTrue("candles ${c.size}", c.size > 30)
+        assertFalse(BurstRule.judge(c, h, BurstRule.Settings()).ok)
+    }
+
+    private fun candle(x: Int, color: Int, body: Int, wick: Int = 0) =
+        CandleReader.Candle(x, x + 8, color, 500 - body, 499, wick, 0)
+
+    @Test fun ruleOnSyntheticCandles() {
+        val base = (0 until 15).map { candle(it * 14, if (it % 2 == 0) CandleReader.GREEN else CandleReader.RED, 20) }
+        val burst = base + (15 until 18).map { candle(it * 14, CandleReader.RED, 60) }
+        val r = BurstRule.judge(burst, 1000, BurstRule.Settings())
+        assertTrue(r.why, r.ok); assertFalse(r.up); assertEquals(3, r.streak)
+        // Long wicks fail.
+        val wicky = base + (15 until 18).map { candle(it * 14, CandleReader.RED, 60, wick = 50) }
+        assertFalse(BurstRule.judge(wicky, 1000, BurstRule.Settings()).ok)
+        // Too late: 10 in a row.
+        val late = base + (15 until 25).map { candle(it * 14, CandleReader.RED, 60) }
+        assertFalse(BurstRule.judge(late, 1000, BurstRule.Settings()).ok)
+        // Only 2 in a row.
+        assertFalse(BurstRule.judge(base + (15 until 17).map { candle(it * 14, CandleReader.RED, 60) }, 1000, BurstRule.Settings()).ok)
+    }
+
+    @Test fun pairListRows() {
+        fun it(t: String, l: Int, top: Int) = PairList.Item(t, l, top, l + 200, top + 40)
+        val items = listOf(
+            it("EUR/USD (OTC)", 100, 300), it("92%", 800, 302),
+            it("GBP/JPY", 100, 400), it("+85%", 800, 398),
+            it("AUD/CAD (OTC)", 100, 500), it("70%", 800, 500),
+            it("Crypto", 100, 200),
+        )
+        val rows = PairList.rows(items)
+        assertEquals(listOf("EUR/USD (OTC)" to 92, "GBP/JPY" to 85, "AUD/CAD (OTC)" to 70), rows.map { it.name to it.payout })
+        val pick = PairList.next(rows, minPayout = 85, visited = setOf(PairList.key("EUR/USD (OTC)")), filter = PairList.ALL, current = "")
+        assertEquals("GBP/JPY", pick?.name)
+        assertEquals(null, PairList.next(rows, 85, setOf(PairList.key("EUR/USD (OTC)")), PairList.OTC, ""))
+        assertEquals("EUR/USD (OTC)", PairList.next(rows, 85, emptySet(), PairList.OTC, "")?.name)
+    }
+}

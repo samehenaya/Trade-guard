@@ -357,6 +357,44 @@ class Prefs(context: Context, private val ledger: String? = null) {
             putDouble(lk("hg_base"), v.baseline)
         }
 
+    // ---- Pair scanner (Setup > Pair scanner). Shared by both accounts. ----
+    private fun int(k: String, d: Int) = sp.getInt(k, d)
+    private fun setInt(k: String, v: Int) = sp.edit().putInt(k, v).apply()
+
+    /** Only pairs paying at least this %. */
+    var scanMinPayout: Int get() = int("scan_min_payout", 85); set(v) = setInt("scan_min_payout", v.coerceIn(1, 100))
+    /** Which pairs: all / otc / real. */
+    var scanPairs: String get() = sp.getString("scan_pairs", "all") ?: "all"; set(v) = sp.edit().putString("scan_pairs", v).apply()
+    var scanCandles: Int get() = int("scan_candles", 3); set(v) = setInt("scan_candles", v.coerceIn(2, 8))
+    var scanBigFactor: Double get() = getDouble("scan_big_factor", 1.5); set(v) = putDouble("scan_big_factor", v.coerceIn(1.0, 6.0))
+    var scanMinBodyPct: Double get() = getDouble("scan_min_body_pct", 3.0); set(v) = putDouble("scan_min_body_pct", v.coerceIn(0.0, 30.0))
+    var scanMaxWickPct: Int get() = int("scan_max_wick_pct", 50); set(v) = setInt("scan_max_wick_pct", v.coerceIn(0, 300))
+    var scanMaxStreak: Int get() = int("scan_max_streak", 8); set(v) = setInt("scan_max_streak", v.coerceIn(2, 30))
+    var scanCleanPct: Int get() = int("scan_clean_pct", 30); set(v) = setInt("scan_clean_pct", v.coerceIn(0, 100))
+    /** Seconds to wait on a pair before the screenshot (chart loading). */
+    var scanSettleSec: Int get() = int("scan_settle_sec", 3); set(v) = setInt("scan_settle_sec", v.coerceIn(1, 20))
+    var scanMaxMinutes: Int get() = int("scan_max_min", 30); set(v) = setInt("scan_max_min", v.coerceIn(1, 240))
+    var scanSetTimeframe: Boolean get() = sp.getBoolean("scan_set_tf", true); set(v) = sp.edit().putBoolean("scan_set_tf", v).apply()
+    /** Texts of the 1-minute button in Quotex. */
+    var scanTimeframeWords: String
+        get() = sp.getString("scan_tf_words", "1m,m1,1 min,1 minute,1min,1 م,1 د") ?: ""
+        set(v) = sp.edit().putString("scan_tf_words", v).apply()
+    /** Texts of the button that opens the timeframe menu. */
+    var scanTfOpenWords: String
+        get() = sp.getString("scan_tf_open", "time frame,timeframe,chart settings,الإطار الزمني") ?: ""
+        set(v) = sp.edit().putString("scan_tf_open", v).apply()
+    var scanStatus: String get() = sp.getString("scan_status", "") ?: ""; set(v) = sp.edit().putString("scan_status", v).apply()
+    var scanLog: String get() = sp.getString("scan_log", "") ?: ""; set(v) = sp.edit().putString("scan_log", v).apply()
+    /** "time|pair|UP/DOWN|score" of the last clean chart found. */
+    var scanLastFound: String get() = sp.getString("scan_last_found", "") ?: ""; set(v) = sp.edit().putString("scan_last_found", v).apply()
+    /** The app Quotex last ran in (to open it from "Start scan"). */
+    var lastQuotexPkg: String get() = sp.getString("last_quotex_pkg", "") ?: ""; set(v) = sp.edit().putString("last_quotex_pkg", v).apply()
+
+    fun burstSettings() = com.tradeguard.app.scan.BurstRule.Settings(
+        candles = scanCandles, bigFactor = scanBigFactor, minBodyPct = scanMinBodyPct,
+        maxWickPct = scanMaxWickPct, maxStreak = scanMaxStreak, cleanPct = scanCleanPct,
+    )
+
     private fun getDouble(k: String, def: Double): Double =
         if (sp.contains(k)) java.lang.Double.longBitsToDouble(sp.getLong(k, 0L)) else def
 

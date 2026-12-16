@@ -86,6 +86,9 @@ class MainActivity : Activity() {
     private lateinit var heroDots: LinearLayout
     private lateinit var staleLine: TextView
     private lateinit var glassLine: TextView
+    private lateinit var scanStatusLine: TextView
+    private lateinit var scanFoundLine: TextView
+    private lateinit var scanButton: TextView
     private lateinit var rulesNote: TextView
     private lateinit var homeStats: HomeStats
     private lateinit var balanceValue: TextView
@@ -601,6 +604,8 @@ class MainActivity : Activity() {
         heroCard.addView(demoUnlock, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_3) })
         col.addView(heroCard)
 
+        col.addView(scanCard())
+
         homeStats = HomeStats(c, prefs.account)
         col.addView(homeStats.view)
 
@@ -625,6 +630,91 @@ class MainActivity : Activity() {
 
     private fun chip() = Ui.chip(this)
 
+    // ================= Pair scanner =================
+
+    /** Home card: Start / Stop scan, what it is doing, the last clean chart found. */
+    private fun scanCard(): LinearLayout {
+        val c = this
+        val card = Ui.card(c)
+        card.addView(Ui.text(c, L.t("البحث عن شارت نظيف", "Find a clean chart"), Ui.T.TITLE_SM, bold = true)
+            .startIcon(R.drawable.ic_stats, Ui.MUTED, Tokens.ICON_MD))
+        card.addView(Ui.para(c, L.t(
+            "الحارس بيفتح كوتكس، بيتنقل بين الأزواج على فريم الدقيقة، وبيوقف على أول اندفاع نظيف ويبعتلك إشعار. ما بيكبس شراء ولا بيع أبداً.",
+            "The guard opens Quotex, goes through the pairs on the 1-minute chart, stops on the first clean burst and notifies you. It never presses Buy or Sell.",
+        )).apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) })
+        scanStatusLine = Ui.text(c, "", Ui.T.BODY_SM, Ui.TEXT, weight = 500).apply { setPadding(0, dp(c, Tokens.SPACE_3), 0, 0) }
+        card.addView(scanStatusLine)
+        scanFoundLine = Ui.text(c, "", Ui.T.CAPTION, Ui.MUTED).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, 0) }
+        card.addView(scanFoundLine)
+        scanButton = Ui.action(c, L.t("ابدأ البحث", "Start scan"), Ui.PRIMARY) { toggleScan() }
+        card.addView(scanButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_3) })
+        return card
+    }
+
+    private fun toggleScan() {
+        val s = com.tradeguard.app.watcher.ScreenWatcherService.instance
+        if (s == null) { toast(L.t("شغّل مراقب الشاشة أول", "Turn on the screen watcher first")); openServiceSettings(); return }
+        if (s.scanner.active) { s.scanner.stop(L.t("وقّفت البحث", "You stopped the scan")); refresh(); return }
+        if (Build.VERSION.SDK_INT < 30) { toast(L.t("البحث بدو أندرويد 11 أو أحدث", "Scanning needs Android 11 or newer")); return }
+        // Open Quotex from here (the app is in front, so Android allows it), then the guard takes over.
+        val pkg = prefs.lastQuotexPkg
+        if (pkg.isEmpty()) { toast(L.t("افتح كوتكس مرة وحدة أول، ليعرف الحارس وين هو", "Open Quotex once first, so the guard knows where it is")); return }
+        try { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } } catch (e: Exception) { }
+        s.scanner.start()
+    }
+
+    private fun refreshScan() {
+        val active = com.tradeguard.app.watcher.ScreenWatcherService.instance?.scanner?.active == true
+        scanButton.text = if (active) L.t("وقّف البحث", "Stop scan") else L.t("ابدأ البحث", "Start scan")
+        scanStatusLine.text = prefs.scanStatus.ifEmpty { L.t("جاهز. نسبة الدفع ${prefs.scanMinPayout}% أو أكثر.", "Ready. Payout ${prefs.scanMinPayout}% or more.") }
+        val f = prefs.scanLastFound.split('|')
+        scanFoundLine.text = if (f.size >= 4) {
+            val t = f[0].toLongOrNull()?.let { L.clock(it) } ?: ""
+            val dir = if (f[2] == "UP") L.t("صاعد", "up") else L.t("هابط", "down")
+            L.t("آخر شارت نظيف: ${f[1]} $dir، الساعة $t", "Last clean chart: ${f[1]} $dir at $t")
+        } else ""
+        scanFoundLine.visibility = if (scanFoundLine.text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    /** Setup card: every scanner number, editable. */
+    private fun scanSettingsCard(): LinearLayout {
+        val c = this
+        val card = Ui.card(c, L.t("البحث عن شارت نظيف", "Clean chart scanner"))
+        fun hint(t: String) = Ui.label(c, t, Ui.TEXT3).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, 0) }
+        card.addView(label(L.t("أقل نسبة دفع %", "Lowest payout %")))
+        card.addView(numberStepper(prefs.scanMinPayout.toDouble(), 1.0, 1.0) { prefs.scanMinPayout = it.toInt() })
+        card.addView(label(L.t("أي أزواج", "Which pairs")))
+        val opts = listOf(com.tradeguard.app.scan.PairList.ALL, com.tradeguard.app.scan.PairList.OTC, com.tradeguard.app.scan.PairList.REAL)
+        card.addView(Ui.segment(c, listOf(L.t("الكل", "All"), "OTC", L.t("حقيقي", "Real")), opts.indexOf(prefs.scanPairs).coerceAtLeast(0)) { i ->
+            prefs.scanPairs = opts[i]; reopen = screen.name; recreate()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
+        card.addView(label(L.t("كم شمعة كبيرة ورا بعض بنفس اللون", "Big candles in a row, same colour")))
+        card.addView(numberStepper(prefs.scanCandles.toDouble(), 1.0, 2.0) { prefs.scanCandles = it.toInt() })
+        card.addView(label(L.t("الشمعة أكبر من العادي بكم مرة", "Candle bigger than usual, times")))
+        card.addView(numberStepper(prefs.scanBigFactor, 0.1, 1.0) { prefs.scanBigFactor = it })
+        card.addView(hint(L.t("بيقارن مع الشمعات اللي قبل الاندفاع", "Compared with the candles before the burst")))
+        card.addView(label(L.t("أقل طول للشمعة % من طول الشارت", "Smallest candle, % of chart height")))
+        card.addView(numberStepper(prefs.scanMinBodyPct, 0.5, 0.0) { prefs.scanMinBodyPct = it })
+        card.addView(label(L.t("أكبر ذيول % من جسم الشمعات", "Largest wicks, % of the bodies")))
+        card.addView(numberStepper(prefs.scanMaxWickPct.toDouble(), 5.0, 0.0) { prefs.scanMaxWickPct = it.toInt() })
+        card.addView(label(L.t("متأخر إذا صار فيه أكتر من كم شمعة", "Too late after this many candles")))
+        card.addView(numberStepper(prefs.scanMaxStreak.toDouble(), 1.0, 2.0) { prefs.scanMaxStreak = it.toInt() })
+        card.addView(label(L.t("نظافة الشارت % (صفر = بلا شرط)", "Chart cleanness % (0 = off)")))
+        card.addView(numberStepper(prefs.scanCleanPct.toDouble(), 5.0, 0.0) { prefs.scanCleanPct = it.toInt() })
+        card.addView(hint(L.t("كم بالمية من آخر 20 شمعة ذيولها صغيرة", "Share of the last 20 candles with small wicks")))
+        card.addView(label(L.t("انتظار على كل زوج (ثانية)", "Wait on each pair (seconds)")))
+        card.addView(numberStepper(prefs.scanSettleSec.toDouble(), 1.0, 1.0) { prefs.scanSettleSec = it.toInt() })
+        card.addView(label(L.t("أطول مدة للبحث (دقيقة)", "Longest scan (minutes)")))
+        card.addView(numberStepper(prefs.scanMaxMinutes.toDouble(), 5.0, 1.0) { prefs.scanMaxMinutes = it.toInt() })
+        card.addView(label(L.t("يحط فريم الدقيقة لحاله", "Set the 1-minute timeframe itself")))
+        card.addView(Ui.segment(c, listOf(L.t("شغّال", "On"), L.t("مطفي", "Off")), if (prefs.scanSetTimeframe) 0 else 1) { i ->
+            prefs.scanSetTimeframe = i == 0; reopen = screen.name; recreate()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
+        card.addView(label(L.t("آخر بحث (للفحص):", "Last scan (diagnostics):")))
+        card.addView(Ui.text(c, prefs.scanLog.lines().takeLast(25).joinToString("\n").ifEmpty { "-" }, Ui.T.MICRO, Ui.TEXT3))
+        return card
+    }
+
     /** Hero card is dark on ivory: plain text colours become the light ones (red/green/orange stay). */
     private fun heroize(v: View) {
         if (Ui.dark) return
@@ -648,6 +738,7 @@ class MainActivity : Activity() {
     private fun refreshHome(on: Boolean, now: Long, zone: ZoneId) {
         val lock = prefs.activeLock(now)
         demoUnlock.visibility = if (prefs.isDemo && (lock != null || prefs.dayState.lossStreak > 0)) View.VISIBLE else View.GONE
+        refreshScan()
         val locked = lock != null
 
         val n = Notifier.canNotify(this)
@@ -871,6 +962,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(c, Tokens.SPACE_4), 0, 0)
         })
         col.addView(rules)
+        col.addView(scanSettingsCard())
 
         val perms = Ui.card(c, L.t("الصلاحيات", "Permissions"))
         serviceDot = Ui.dot(c); serviceText = Ui.text(c, "", Ui.T.BODY)
