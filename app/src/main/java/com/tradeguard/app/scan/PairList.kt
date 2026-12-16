@@ -21,7 +21,7 @@ object PairList {
     private val payoutRx = Regex("(?<![\\d.+\\-])(\\d{1,3})\\s?%")
 
     /** Web text often has no-break spaces ("USD/ARS\u00a0(OTC)"): plain spaces before any matching. */
-    fun norm(t: String) = t.replace('\u00a0', ' ').replace('\u202f', ' ').replace('\u2009', ' ').replace(Regex("\\s+"), " ").trim()
+    fun norm(t: String) = t.replace('\u2215', '/').replace('\u2044', '/').replace('\uff0f', '/').replace('\u00a0', ' ').replace('\u202f', ' ').replace('\u2009', ' ').replace(Regex("\\s+"), " ").trim()
 
     fun isPairName(t: String) = pairRx.matches(norm(t).uppercase())
 
@@ -42,7 +42,9 @@ object PairList {
      * The payout is the first (left-most) one: 1+ min. The trade panel has it on the same line ("93%").
      */
     fun rows(items: List<Item>): List<Row> {
-        val pcts = items.mapNotNull { v -> payouts(v.text).firstOrNull()?.let { it to v } }
+        val pcts = items.mapNotNull { v -> payouts(v.text).firstOrNull()?.let { it to v } } +
+            // "95" and "%" as two texts: a bare number counts too (only below a pair name, see the filter).
+            items.mapNotNull { v -> Regex("^(\\d{2,3})$").matchEntire(norm(v.text))?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 50..100 }?.let { it to v } }
         val out = ArrayList<Row>()
         val names = items.filter { pairPrefix(it.text) != null }.sortedBy { it.top }
         for (p in names) {
@@ -57,7 +59,7 @@ object PairList {
                 }
             }
             val nextTop = names.firstOrNull { it.top > p.top + h / 2 }?.top ?: Int.MAX_VALUE
-            val pct = pcts.filter { (_, v) -> v.cy >= p.top && v.cy <= p.bottom + h * 2 && v.top < nextTop && v.right > p.left - h }
+            val pct = pcts.filter { (_, v) -> v.cy >= p.top && v.cy <= p.bottom + h * 2 && v.top < nextTop && v.right > p.left - h * 4 && v !== p }
                 .minWithOrNull(compareBy({ maxOf(0, it.second.cy - p.cy) / h }, { it.second.left })) ?: continue
             val name = pairPrefix(p.text) ?: norm(p.text)
             if (out.any { it.name == name && abs(it.item.cy - p.cy) < h }) continue

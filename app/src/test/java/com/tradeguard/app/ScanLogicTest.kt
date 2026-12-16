@@ -111,6 +111,10 @@ class ScanLogicTest {
         val split = PairList.rows(listOf(it("NZD/CAD", 230, 600), it("(OTC)", 420, 600), it("Profit 1+ min", 135, 660), it("91%", 305, 660)))
         assertEquals(listOf("NZD/CAD" to 91), split.map { it.name to it.payout })
         assertTrue(PairList.isPairName("USD/ARS\u00a0(OTC)"))
+        assertTrue(PairList.isPairName("USD\u2215ARS (OTC)"))
+        // "95" and "%" split.
+        val bare = PairList.rows(listOf(it("USD/ARS (OTC)", 230, 600), it("Profit 1+ min", 135, 660), it("95", 305, 660), it("%", 340, 660)))
+        assertEquals(listOf("USD/ARS (OTC)" to 95), bare.map { it.name to it.payout })
         assertEquals(listOf(93), PairList.payouts("Profit 1+ min\u00a093%"))
         assertEquals(listOf(92, 94), PairList.payouts("Profit 1+ min 92%  5+ min 94%"))
         assertEquals(emptyList<Int>(), PairList.payouts("+0.28%"))

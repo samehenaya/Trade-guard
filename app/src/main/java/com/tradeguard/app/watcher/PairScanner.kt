@@ -92,7 +92,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
         if (found) svc.overlayScanFound(text)
         else if (text.isNotEmpty() && !text.startsWith(L.t("وقّفت", "You stopped"))) {
             // Stopped by itself: leave the reason and the last thing it saw on screen (for a screenshot).
-            val last = log.lines().lastOrNull { it.isNotBlank() }?.take(260) ?: ""
+            val last = log.lines().lastOrNull { it.isNotBlank() }?.take(700) ?: ""
             svc.overlayScanFound(text + if (last.isNotEmpty()) "\n" + last else "")
         }
     }
@@ -275,11 +275,17 @@ class PairScanner(private val svc: ScreenWatcherService) {
         val p = prefs()
         val nodes = svc.readNodes() ?: run { step(::pickFromList, 600); return }
         val items = nodes.map { PairList.Item(it.first.text, it.first.left, it.first.top, it.first.right, it.first.bottom) }
-        val rows = PairList.rows(items).filter { r -> nodes.first { it.first.text == r.item.text && it.first.top == r.item.top }.second.isVisibleToUser }
+        val screenH = svc.resources.displayMetrics.heightPixels
+        val allRows = PairList.rows(items)
+        var rows = allRows.filter { r -> nodes.first { it.first.text == r.item.text && it.first.top == r.item.top }.second.isVisibleToUser }
+        // Chrome sometimes marks list rows "not visible": then trust their place on screen.
+        if (rows.size < 2) rows = allRows.filter { it.item.top in 0..screenH && it.item.bottom > 0 }
         if (rows.size < 2) {
             if (now() - waitSince < 3_000L) { step(::pickFromList, 500); return }
             listFails++
-            note("list not open (rows ${rows.size}); visible texts=" + nodes.filter { it.second.isVisibleToUser }.take(40).joinToString("|") { it.first.text.take(30) })
+            val slash = nodes.filter { it.first.text.contains('/') && !it.first.text.contains(':') }.take(5).joinToString("|") { "${it.first.text.take(22)}@${it.first.top},v=${if (it.second.isVisibleToUser) 1 else 0}" }
+            val pct = nodes.filter { it.first.text.contains('%') || it.first.text.matches(Regex("\\d{2,3}")) }.take(5).joinToString("|") { "${it.first.text.take(16)}@${it.first.left},${it.first.top}" }
+            note("list rows 0 (all ${allRows.size}, nodes ${nodes.size}); names: $slash ;; pct: $pct")
             if (listFails > 4) { finish(L.t("ما قدرت أفتح قائمة الأزواج", "Could not open the pair list"), false); return }
             step(::openList, 600); return
         }
