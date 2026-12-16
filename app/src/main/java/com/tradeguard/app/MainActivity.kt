@@ -158,7 +158,7 @@ class MainActivity : Activity() {
         }
         content.addView(accountBar)
         content.addView(Ui.divider(c))
-        scroll = ScrollView(c).apply { isFillViewport = true }
+        scroll = ScrollView(c).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false }
         pageHolder = FrameLayout(c)
         scroll.addView(pageHolder)
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
