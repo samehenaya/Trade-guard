@@ -43,7 +43,7 @@ class IndicatorSetup(private val svc: ScreenWatcherService) {
         list = IndicatorSpec.parse(prefs().indicatorSpec)
         if (list.isEmpty()) { done(L.t("ما في مؤشرات بالضبط", "No indicators in Setup"), false); return }
         active = true
-        idx = 0; deleted = !prefs().indicatorDeleteFirst; tries = 0; scrolls = 0; paramIdx = 0; menuStage = 0
+        idx = 0; deleted = !prefs().indicatorDeleteFirst; tries = 0; scrolls = 0; paramIdx = 0; menuStage = 0; backs = 0
         log = StringBuilder()
         status(L.t("افتح كوتكس على صفحة التداول…", "Open Quotex on the trade page…"))
         waitSince = now()
@@ -98,8 +98,17 @@ class IndicatorSetup(private val svc: ScreenWatcherService) {
 
     private fun tap(i: TradeScreen.Item) = tap(i.cx, i.cy)
 
+    private val KNOWN = setOf("alligator", "bollinger bands", "envelopes", "fractal", "ichimoku cloud", "keltner channel",
+        "donchian channel", "supertrend", "moving average", "parabolic sar", "zig zag", "adx", "aroon", "awesome oscillator",
+        "bears power", "bulls power", "cci", "demarker", "atr", "macd", "momentum", "rsi", "rate of change", "stochastic oscillator")
+
+    /** A settings page of one indicator (has Decrease / Increase buttons). */
+    private fun settingsOpen(nodes: List<Pair<TradeScreen.Item, AccessibilityNodeInfo>>) =
+        nodes.any { PairList.norm(it.first.text).equals("Increase", true) } && nodes.any { PairList.norm(it.first.text).equals("Decrease", true) }
+
+    /** The Indicators list: several indicator names on screen, and not a settings page. */
     private fun indicatorsOpen(nodes: List<Pair<TradeScreen.Item, AccessibilityNodeInfo>>) =
-        find(nodes, "Indicators") != null && (find(nodes, "Delete all") != null || nodes.any { PairList.norm(it.first.text).equals("TREND INDICATORS", true) })
+        !settingsOpen(nodes) && nodes.count { PairList.norm(it.first.text).lowercase() in KNOWN } >= 3
 
     // ---------------- Steps ----------------
 
@@ -112,6 +121,7 @@ class IndicatorSetup(private val svc: ScreenWatcherService) {
     private var dotsY = 0
     private var dotsX = 0
     private var menuStage = 0
+    private var backs = 0
 
     /**
      * "..." then the Indicators button. Quotex's left column (his video, 1080x2400): "..." at y 265,
@@ -121,6 +131,14 @@ class IndicatorSetup(private val svc: ScreenWatcherService) {
     private fun openMenu() {
         val nodes = vis()
         if (indicatorsOpen(nodes)) { tries = 0; menuStage = 0; step(::inList, 200); return }
+        if (settingsOpen(nodes)) {
+            // A settings page we did not mean to open: back to the list.
+            val back = nodes.firstOrNull { PairList.norm(it.first.text).equals("back", true) || PairList.norm(it.first.text).equals("Indicators", true) }
+            if (++backs > 4) { done(L.t("علقت بصفحة إعدادات مؤشر", "Stuck on an indicator settings page"), false); return }
+            note("unexpected settings page: back")
+            if (back != null) tap(back.first) else svc.pressBackOnce()
+            step(::openMenu, 900); return
+        }
         val w = dm().widthPixels; val h = dm().heightPixels; val d = dm().density
         val leftCol = w / 5
         if (menuStage == 0) {
@@ -215,9 +233,12 @@ class IndicatorSetup(private val svc: ScreenWatcherService) {
         val now = IndicatorSpec.number(value.first.text)!!
         if (Math.abs(now - target) < 1e-6) { note("${ind.name} $label = $now ok"); paramIdx++; stepSize = 0.0; lastValue = Double.NaN; step(::setParams, 200); return }
         // − and + : clickables on the value's row, far left and far right.
+        // Quotex names its buttons "Decrease" / "Increase" (seen on his phone); else the row's clickables.
+        fun named(t: String) = nodes.filter { PairList.norm(it.first.text).equals(t, true) && Math.abs(it.first.cy - value.first.cy) < rowH / 2 }
+            .minByOrNull { Math.abs(it.first.cy - value.first.cy) }?.first?.let { Rect(it.left, it.top, it.right, it.bottom) }
         val row = svc.clickables().filter { (r, _) -> Math.abs(r.centerY() - value.first.cy) < rowH / 2 && r.width() < dm().widthPixels / 3 }
-        val minus = row.minByOrNull { it.first.centerX() }?.first
-        val plus = row.maxByOrNull { it.first.centerX() }?.first
+        val minus = named("Decrease") ?: row.minByOrNull { it.first.centerX() }?.first
+        val plus = named("Increase") ?: row.maxByOrNull { it.first.centerX() }?.first
         if (minus == null || plus == null || minus == plus) {
             // No buttons: type the number in.
             val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, fmt(target)) }
