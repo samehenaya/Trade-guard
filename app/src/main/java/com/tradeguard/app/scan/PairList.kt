@@ -20,18 +20,21 @@ object PairList {
     /** An integer % not part of a change like "+0.28%" or "-0.5%" or "+0%". */
     private val payoutRx = Regex("(?<![\\d.+\\-])(\\d{1,3})\\s?%")
 
-    fun isPairName(t: String) = pairRx.matches(t.trim().uppercase())
+    /** Web text often has no-break spaces ("USD/ARS\u00a0(OTC)"): plain spaces before any matching. */
+    fun norm(t: String) = t.replace('\u00a0', ' ').replace('\u202f', ' ').replace('\u2009', ' ').replace(Regex("\\s+"), " ").trim()
+
+    fun isPairName(t: String) = pairRx.matches(norm(t).uppercase())
 
     private val pairStartRx = Regex("^([A-Z]{3,5})/([A-Z]{3,5})(\\s*\\(?OTC\\)?)?(?![A-Z])")
 
     /** Pair name at the start of a longer text ("NZD/USD (OTC) Profit 1+ min 93% ..."), else null. */
-    fun pairPrefix(t: String): String? = pairStartRx.find(t.trim().uppercase())?.value?.trim()
+    fun pairPrefix(t: String): String? = pairStartRx.find(norm(t).uppercase())?.value?.trim()
 
     fun isOtc(name: String) = name.uppercase().contains("OTC")
 
     /** Payout values in one text, left to right ("Profit 1+ min 92%  5+ min 94%" -> [92, 94]). */
     fun payouts(text: String): List<Int> =
-        payoutRx.findAll(text).mapNotNull { it.groupValues[1].toIntOrNull()?.takeIf { v -> v in 1..100 } }.toList()
+        payoutRx.findAll(norm(text)).mapNotNull { it.groupValues[1].toIntOrNull()?.takeIf { v -> v in 1..100 } }.toList()
 
     /**
      * Pair rows on screen, top to bottom. Quotex list row: name on the first line ("USD/BRL (OTC)",
@@ -56,7 +59,7 @@ object PairList {
             val nextTop = names.firstOrNull { it.top > p.top + h / 2 }?.top ?: Int.MAX_VALUE
             val pct = pcts.filter { (_, v) -> v.cy >= p.top && v.cy <= p.bottom + h * 2 && v.top < nextTop && v.right > p.left - h }
                 .minWithOrNull(compareBy({ maxOf(0, it.second.cy - p.cy) / h }, { it.second.left })) ?: continue
-            val name = (pairPrefix(p.text) ?: p.text.trim()).replace(Regex("\\s+"), " ")
+            val name = pairPrefix(p.text) ?: norm(p.text)
             if (out.any { it.name == name && abs(it.item.cy - p.cy) < h }) continue
             out.add(Row(name, pct.first, p))
         }

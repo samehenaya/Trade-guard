@@ -152,12 +152,13 @@ class PairScanner(private val svc: ScreenWatcherService) {
      */
     private fun setTimeframe() {
         val p = prefs()
+        if (tfClicks == 0) status(L.t("بحط فريم الدقيقة…", "Setting the 1-minute timeframe…"))
         val words = tfWords()
         val nodes = svc.readNodes() ?: run { step(::setTimeframe, 600); return }
         val vis = nodes.filter { it.second.isVisibleToUser }
         val dm0 = svc.resources.displayMetrics
         val leftCol = dm0.widthPixels / 5
-        val tf = vis.firstOrNull { (t, _) -> t.text.trim().lowercase() in words }
+        val tf = vis.firstOrNull { (t, _) -> PairList.norm(t.text).lowercase() in words }
         // Quotex: "..." opens a column on the left; its timeframe button shows the current one ("5s").
         // "1m" there = already on 1 minute: nothing to change.
         if (tf != null && tf.first.cx < leftCol) {
@@ -175,11 +176,11 @@ class PairScanner(private val svc: ScreenWatcherService) {
             step(::closeTfMenu, 900)
             return
         }
-        val chips = vis.filter { tfChip.matches(it.first.text.trim()) }.map { it.first.text.trim() }
+        val chips = vis.filter { tfChip.matches(PairList.norm(it.first.text)) }.map { it.first.text.trim() }
         if (chips.isNotEmpty()) note("timeframe chips seen: " + chips.take(20).joinToString(" "))
         if (tfClicks < 6) {
             // The current-timeframe button in the left column ("5s"): opens the grid with 1m.
-            val cur = vis.firstOrNull { (t, _) -> tfChip.matches(t.text.trim()) && t.cx < leftCol && "c:" + t.text !in tfTried }
+            val cur = vis.firstOrNull { (t, _) -> tfChip.matches(PairList.norm(t.text)) && t.cx < leftCol && "c:" + t.text !in tfTried }
             if (cur != null) {
                 tfTried.add("c:" + cur.first.text); tfClicks++
                 note("timeframe: open grid from '${cur.first.text}'")
@@ -229,7 +230,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
     /** Close the timeframe menu if one was opened: tap its button again while our menu shows, else Back. */
     private fun closeTfMenu() {
         val words = tfWords()
-        val stillOpen = svc.readNodes()?.any { (t, n) -> n.isVisibleToUser && t.text.trim().lowercase() in words } == true
+        val stillOpen = svc.readNodes()?.any { (t, n) -> n.isVisibleToUser && PairList.norm(t.text).lowercase() in words } == true
         val o = tfOpener
         if (tfClicks > 0 && (stillOpen || !svc.quotexFront())) {
             if (stillOpen && o != null) safeClick(null, TradeScreen.Item("", o.left, o.top, o.right, o.bottom)) else svc.pressBackOnce()
@@ -413,25 +414,28 @@ class PairScanner(private val svc: ScreenWatcherService) {
     private fun safeClick(node: AccessibilityNodeInfo?, item: TradeScreen.Item): Boolean {
         val words = TradeScreen.words(prefs().buttonWords)
         if (TradeScreen.isButtonText(item.text, words)) return false
+        val danger = svc.buySellArea()
+        val x = item.cx.toFloat(); val y = item.cy.toFloat()
+        if (danger != null && danger.contains(x.toInt(), y.toInt()) && !svc.listOpen()) { note("tap refused near Buy/Sell"); return false }
+        // Quotex is a web page: a real finger tap on the text itself works where the accessibility
+        // "click" of a big parent box lands somewhere else (that is why 1m and the pair rows failed).
+        svc.markOwnClick()
+        val path = Path().apply { moveTo(x, y) }
+        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build()
+        val tapped = try { svc.dispatchGesture(g, null, null) } catch (e: Exception) { false }
+        if (tapped) return true
         var n: AccessibilityNodeInfo? = node
         var depth = 0
         while (n != null && !n.isClickable && depth < 6) { n = n.parent; depth++ }
-        val danger = svc.buySellArea()
         if (n != null && n.isClickable) {
             val r = Rect(); n.getBoundsInScreen(r)
             val txt = (n.text ?: n.contentDescription)?.toString() ?: ""
             val hitsButtons = danger != null && Rect.intersects(r, danger) && !svc.listOpen()
             if (!hitsButtons && !TradeScreen.isButtonText(txt, words) && r.height() < svc.resources.displayMetrics.heightPixels / 3) {
-                svc.markOwnClick()
-                if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                return n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             }
         }
-        val x = item.cx.toFloat(); val y = item.cy.toFloat()
-        if (danger != null && danger.contains(x.toInt(), y.toInt()) && !svc.listOpen()) { note("tap refused near Buy/Sell"); return false }
-        svc.markOwnClick()
-        val path = Path().apply { moveTo(x, y) }
-        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build()
-        return try { svc.dispatchGesture(g, null, null) } catch (e: Exception) { false }
+        return false
     }
 
     private fun scrollList(rows: List<PairList.Row>, forward: Boolean): Boolean {
