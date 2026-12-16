@@ -61,6 +61,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
         startedAt = SystemClock.elapsedRealtime()
         deadline = startedAt + p.scanMaxMinutes * 60_000L
         visited.clear(); checked = 0; round = 1; scrolls = 0; tfDone = !p.scanSetTimeframe; listFails = 0; foundInRound = 0
+        tfTried.clear(); tfClicks = 0; tfOpener = null
         log = StringBuilder()
         notFrontSince = 0L
         status(L.t("افتح كوتكس على صفحة التداول…", "Open Quotex on the trade page…"))
@@ -135,70 +136,82 @@ class PairScanner(private val svc: ScreenWatcherService) {
 
     private var tfStage = 0
     private var tfOpener: Rect? = null
+    private val tfTried = HashSet<String>()
+    private var tfClicks = 0
+
+    private fun tfWords() = prefs().scanTimeframeWords.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+
+    /** Timeframe chips like "5s", "10s", "1m", "M1", "1h": seeing several means the timeframe menu is open. */
+    private val tfChip = Regex("(?i)^(\\d{1,2}\\s?[smhd]|[smhd]\\d{1,2}|\\d{1,2}\\s?(sec|min|hour)s?)$")
 
     /**
-     * Once per scan: set the 1-minute timeframe, whatever it is now (5 s, 10 s...). Clicking "1m" is
-     * harmless when it is already 1m. Ways tried, in order: a visible "1m" button; a button whose text
-     * says "time frame"; the round menu button at the top-left of the chart. What it sees goes to the scan log.
+     * First thing of every scan: make sure the chart is on 1 minute, whatever it is now (5 s, 10 s...).
+     * Clicking "1m" is harmless when it is already 1m. Tries, in order, up to 5 taps: a visible "1m";
+     * a button that says "time frame"; the round button at the top-left of the chart (its menu), and
+     * any "time frame" entry inside that menu. Everything it sees goes to the scan log.
      */
     private fun setTimeframe() {
         val p = prefs()
-        val words = p.scanTimeframeWords.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        val words = tfWords()
         val nodes = svc.readNodes() ?: run { step(::setTimeframe, 600); return }
-        val tf = nodes.firstOrNull { (t, n) -> t.text.trim().lowercase() in words && n.isVisibleToUser }
+        val vis = nodes.filter { it.second.isVisibleToUser }
+        val tf = vis.firstOrNull { (t, _) -> t.text.trim().lowercase() in words }
         if (tf != null) {
             val ok = safeClick(tf.second, tf.first)
-            note("timeframe: clicked '${tf.first.text}' ok=$ok (stage $tfStage)")
+            note("timeframe: clicked '${tf.first.text}' ok=$ok")
             status(L.t("حطيت فريم الدقيقة", "Set the 1-minute timeframe"))
             tfDone = true
             step(::closeTfMenu, 900)
             return
         }
-        if (tfStage == 0) {
-            tfStage = 1
+        val chips = vis.filter { tfChip.matches(it.first.text.trim()) }.map { it.first.text.trim() }
+        if (chips.isNotEmpty()) note("timeframe chips seen: " + chips.take(20).joinToString(" "))
+        if (tfClicks < 5) {
+            // A visible "time frame" button / menu entry not tried yet.
             val openWords = p.scanTfOpenWords.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-            val opener = nodes.firstOrNull { (t, n) -> n.isVisibleToUser && openWords.any { w -> t.text.lowercase().contains(w) } && t.text.length < 40 }
+            val opener = vis.firstOrNull { (t, _) -> t.text.length < 40 && openWords.any { w -> t.text.lowercase().contains(w) } && "t:" + t.text !in tfTried }
             if (opener != null) {
-                note("timeframe opener by text: ${opener.first.text}")
-                tfStage = 2
-                tfOpener = Rect(opener.first.left, opener.first.top, opener.first.right, opener.first.bottom)
+                tfTried.add("t:" + opener.first.text); tfClicks++
+                note("timeframe: open '${opener.first.text}'")
+                if (tfOpener == null) tfOpener = Rect(opener.first.left, opener.first.top, opener.first.right, opener.first.bottom)
                 safeClick(opener.second, opener.first)
-                step(::setTimeframe, 1000); return
+                step(::setTimeframe, 1100); return
+            }
+            // The round menu button at the top-left of the chart (no text), once.
+            if ("place" !in tfTried) {
+                tfTried.add("place"); tfClicks++
+                val dm = svc.resources.displayMetrics
+                val d = dm.density
+                val btn = svc.clickables().filter { (r, _) ->
+                    r.centerX() < dm.widthPixels * 0.2 && r.centerY() in (dm.heightPixels * 0.06).toInt()..(dm.heightPixels * 0.16).toInt() &&
+                        r.width() in (20 * d).toInt()..(90 * d).toInt() && r.height() in (20 * d).toInt()..(90 * d).toInt()
+                }.minByOrNull { it.first.top }
+                if (btn != null) {
+                    note("timeframe: open top-left button ${btn.first.toShortString()}")
+                    tfOpener = Rect(btn.first)
+                    val r = btn.first
+                    safeClick(btn.second, TradeScreen.Item("", r.left, r.top, r.right, r.bottom))
+                    step(::setTimeframe, 1100); return
+                }
+                note("timeframe: no top-left button")
             }
         }
-        if (tfStage == 1) {
-            tfStage = 2
-            // The round "..." button at the top-left of the chart (no text): smallest clickable there.
-            val dm = svc.resources.displayMetrics
-            val btn = svc.clickables().filter { (r, _) ->
-                r.centerX() < dm.widthPixels * 0.18 && r.centerY() in (dm.heightPixels * 0.06).toInt()..(dm.heightPixels * 0.16).toInt() &&
-                    r.width() < dm.widthPixels / 4
-            }.minByOrNull { it.first.width() * it.first.height() }
-            if (btn != null) {
-                note("timeframe opener by place: ${btn.first.toShortString()}")
-                tfOpener = Rect(btn.first)
-                val r = btn.first
-                safeClick(btn.second, TradeScreen.Item("", r.left, r.top, r.right, r.bottom))
-                step(::setTimeframe, 1000); return
-            }
-        }
-        note("timeframe: no 1-minute button. visible texts=" + nodes.filter { it.second.isVisibleToUser }.take(60).joinToString("|") { it.first.text.take(16) })
+        note("timeframe: no 1-minute button. visible texts=" + vis.take(70).joinToString("|") { it.first.text.take(16) })
         tfDone = true
         status(L.t("ما لقيت زر فريم الدقيقة: حطه بإيدك مرة وحدة", "No 1-minute button found: set it yourself once"))
         step(::closeTfMenu, 300)
     }
 
-    /** Close the timeframe menu if it is still open: tap its button again, else Back. */
+    /** Close the timeframe menu if one was opened: tap its button again while our menu shows, else Back. */
     private fun closeTfMenu() {
-        val words = prefs().scanTimeframeWords.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        val words = tfWords()
         val stillOpen = svc.readNodes()?.any { (t, n) -> n.isVisibleToUser && t.text.trim().lowercase() in words } == true
         val o = tfOpener
-        if (tfStage > 0 && (stillOpen || !svc.quotexFront())) {
-            // Our known menu (the 1m button still shows): tap its button again. Anything else: Back.
+        if (tfClicks > 0 && (stillOpen || !svc.quotexFront())) {
             if (stillOpen && o != null) safeClick(null, TradeScreen.Item("", o.left, o.top, o.right, o.bottom)) else svc.pressBackOnce()
             note("timeframe menu closed (${if (stillOpen && o != null) "button" else "back"})")
         }
-        tfStage = 0; tfOpener = null
+        tfStage = 0; tfOpener = null; tfTried.clear(); tfClicks = 0
         step(::openList, 900)
     }
 

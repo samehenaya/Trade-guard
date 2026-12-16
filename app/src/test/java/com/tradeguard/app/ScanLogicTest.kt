@@ -85,18 +85,24 @@ class ScanLogicTest {
     }
 
     @Test fun pairListRows() {
-        fun it(t: String, l: Int, top: Int) = PairList.Item(t, l, top, l + 200, top + 40)
+        fun it(t: String, l: Int, top: Int) = PairList.Item(t, l, top, l + 300, top + 50)
+        // Quotex "Select trade pair" list (his screenshot): change % on the name line, payouts below.
         val items = listOf(
-            it("EUR/USD (OTC)", 100, 300), it("92%", 800, 302),
-            it("GBP/JPY", 100, 400), it("+85%", 800, 398),
-            it("AUD/CAD (OTC)", 100, 500), it("70%", 800, 500),
-            it("Crypto", 100, 200),
+            it("Sort by: Name", 50, 500),
+            it("USD/BRL (OTC)", 230, 610), it("+0.28%", 880, 610), it("Profit 1+ min", 135, 675), it("92%", 305, 675), it("5+ min", 395, 675), it("94%", 490, 675),
+            it("NZD/JPY (OTC)", 230, 1070), it("-0.58%", 880, 1070), it("Profit 1+ min 91%   5+ min 91%", 135, 1135),
+            it("EUR/JPY", 230, 1380), it("+0.2%", 880, 1380), it("Profit 1+ min", 135, 1440), it("89%", 305, 1440), it("85%", 490, 1440),
+            it("USD/DZD (OTC)", 230, 1840), it("+0%", 880, 1840), it("Profit 1+ min", 135, 1900), it("85%", 305, 1900), it("86%", 490, 1900),
         )
         val rows = PairList.rows(items)
-        assertEquals(listOf("EUR/USD (OTC)" to 92, "GBP/JPY" to 85, "AUD/CAD (OTC)" to 70), rows.map { it.name to it.payout })
-        val pick = PairList.next(rows, minPayout = 85, visited = setOf(PairList.key("EUR/USD (OTC)")), filter = PairList.ALL, current = "")
-        assertEquals("GBP/JPY", pick?.name)
-        assertEquals(null, PairList.next(rows, 85, setOf(PairList.key("EUR/USD (OTC)")), PairList.OTC, ""))
-        assertEquals("EUR/USD (OTC)", PairList.next(rows, 85, emptySet(), PairList.OTC, "")?.name)
+        assertEquals(listOf("USD/BRL (OTC)" to 92, "NZD/JPY (OTC)" to 91, "EUR/JPY" to 89, "USD/DZD (OTC)" to 85), rows.map { it.name to it.payout })
+        assertEquals("NZD/JPY (OTC)", PairList.next(rows, 90, setOf(PairList.key("USD/BRL (OTC)")), PairList.ALL, "")?.name)
+        assertEquals(null, PairList.next(rows, 90, setOf(PairList.key("USD/BRL (OTC)"), PairList.key("NZD/JPY (OTC)")), PairList.ALL, ""))
+        assertEquals("EUR/JPY", PairList.next(rows, 85, setOf(PairList.key("USD/BRL (OTC)"), PairList.key("NZD/JPY (OTC)")), PairList.REAL, "")?.name)
+        // Trade panel: payout on the same line.
+        assertEquals(93, PairList.rows(listOf(it("USD/COP (OTC)", 140, 1720), it("93%", 380, 1720))).single().payout)
+        assertEquals(listOf(92, 94), PairList.payouts("Profit 1+ min 92%  5+ min 94%"))
+        assertEquals(emptyList<Int>(), PairList.payouts("+0.28%"))
+        assertEquals(emptyList<Int>(), PairList.payouts("+0%"))
     }
 }

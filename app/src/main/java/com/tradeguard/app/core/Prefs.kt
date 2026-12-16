@@ -362,7 +362,7 @@ class Prefs(context: Context, private val ledger: String? = null) {
     private fun setInt(k: String, v: Int) = sp.edit().putInt(k, v).apply()
 
     /** Only pairs paying at least this %. */
-    var scanMinPayout: Int get() = int("scan_min_payout", 85); set(v) = setInt("scan_min_payout", v.coerceIn(1, 100))
+    var scanMinPayout: Int get() = int("scan_min_payout", 90); set(v) = setInt("scan_min_payout", v.coerceIn(1, 100))
     /** Which pairs: all / otc / real. */
     var scanPairs: String get() = sp.getString("scan_pairs", "all") ?: "all"; set(v) = sp.edit().putString("scan_pairs", v).apply()
     /** Simple mode: only N same-colour candles in a row (3 soldiers). The other numbers are kept but not used. Default on. */
