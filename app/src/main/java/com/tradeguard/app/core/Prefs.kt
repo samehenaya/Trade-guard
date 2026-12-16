@@ -362,10 +362,17 @@ class Prefs(context: Context, private val ledger: String? = null) {
     private fun setInt(k: String, v: Int) = sp.edit().putInt(k, v).apply()
 
     /** Only pairs paying at least this %. */
-    var scanMinPayout: Int get() = int("scan_min_payout", 90); set(v) = setInt("scan_min_payout", v.coerceIn(1, 100))
+    var scanMinPayout: Int get() = int("scan_min_payout", 85); set(v) = setInt("scan_min_payout", v.coerceIn(1, 100))
     /** Which pairs: all / otc / real. */
     var scanPairs: String get() = sp.getString("scan_pairs", "all") ?: "all"; set(v) = sp.edit().putString("scan_pairs", v).apply()
     /** Simple mode: only N same-colour candles in a row (3 soldiers). The other numbers are kept but not used. Default on. */
+    /** One pair every this many seconds. */
+    var scanEverySec: Int get() = int("scan_every_sec", 15); set(v) = setInt("scan_every_sec", v.coerceIn(5, 300))
+    /** A pair is checked again only after this many minutes (one round). */
+    var scanRoundMin: Int get() = int("scan_round_min", 5); set(v) = setInt("scan_round_min", v.coerceIn(1, 60))
+    /** Signals found by the scanner, newest first: time|pair|payout|UP/DOWN|in a row|rule|account|score|round|checked. */
+    var scanSignals: String get() = sp.getString("scan_signals", "") ?: ""; set(v) = sp.edit().putString("scan_signals", v).apply()
+    fun addSignal(line: String) { scanSignals = (listOf(line) + scanSignals.lines().filter { it.isNotBlank() }).take(300).joinToString("\n") }
     var scanSimple: Boolean get() = sp.getBoolean("scan_simple", true); set(v) = sp.edit().putBoolean("scan_simple", v).apply()
     var scanCandles: Int get() = int("scan_candles", 3); set(v) = setInt("scan_candles", v.coerceIn(2, 8))
     var scanBigFactor: Double get() = getDouble("scan_big_factor", 1.5); set(v) = putDouble("scan_big_factor", v.coerceIn(1.0, 6.0))

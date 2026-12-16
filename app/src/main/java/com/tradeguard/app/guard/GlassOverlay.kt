@@ -288,7 +288,7 @@ class GlassOverlay(private val service: AccessibilityService) {
         var v = scanView
         if (v == null) {
             val t = TextView(c).apply {
-                textSize = Ui.T.BODY_SM; typeface = Ui.face(c, 500); maxLines = 2
+                textSize = Ui.T.BODY_SM; typeface = Ui.face(c, 500); maxLines = 9
                 setTextColor(Tokens.DARK.text1)
             }
             val b = TextView(c).apply {

@@ -37,7 +37,15 @@ class PairScanner(private val svc: ScreenWatcherService) {
         private set
     private var startedAt = 0L
     private var deadline = 0L
-    private val visited = HashSet<String>()
+    /** Pair key -> when it was checked. A pair is checked again only after the round time (5 min). */
+    private val visited = HashMap<String, Long>()
+    private var pairStartedAt = 0L
+
+    private fun recentlyChecked(): Set<String> {
+        val ms = prefs().scanRoundMin * 60_000L
+        val t = now()
+        return visited.filterValues { t - it < ms }.keys
+    }
     private var checked = 0
     private var round = 0
     private var scrolls = 0
@@ -60,7 +68,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
         val p = prefs()
         startedAt = SystemClock.elapsedRealtime()
         deadline = startedAt + p.scanMaxMinutes * 60_000L
-        visited.clear(); checked = 0; round = 1; scrolls = 0; tfDone = !p.scanSetTimeframe; listFails = 0; foundInRound = 0
+        visited.clear(); pairStartedAt = 0L; checked = 0; round = 1; scrolls = 0; tfDone = !p.scanSetTimeframe; listFails = 0; foundInRound = 0
         tfTried.clear(); tfClicks = 0; tfOpener = null; listLogged = false
         log = StringBuilder()
         notFrontSince = 0L
@@ -82,6 +90,11 @@ class PairScanner(private val svc: ScreenWatcherService) {
         prefs().scanLog = log.toString().takeLast(3000)
         svc.overlayScan(null)
         if (found) svc.overlayScanFound(text)
+        else if (text.isNotEmpty() && !text.startsWith(L.t("وقّفت", "You stopped"))) {
+            // Stopped by itself: leave the reason and the last thing it saw on screen (for a screenshot).
+            val last = log.lines().lastOrNull { it.isNotBlank() }?.take(260) ?: ""
+            svc.overlayScanFound(text + if (last.isNotEmpty()) "\n" + last else "")
+        }
     }
 
     private fun now() = SystemClock.elapsedRealtime()
@@ -275,7 +288,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
             listLogged = true
             note("list rows: " + rows.take(8).joinToString(" | ") { "${it.name} ${it.payout}%" })
         }
-        val pick = PairList.next(rows, p.scanMinPayout, visited, p.scanPairs, "")
+        val pick = PairList.next(rows, p.scanMinPayout, recentlyChecked(), p.scanPairs, "")
         if (pick == null) {
             val sig = rows.joinToString(",") { it.name }
             if (sig == lastRowsSig || scrolls >= 25) { newRound(rows); return }
@@ -285,7 +298,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
             step(::pickFromList, 800); return
         }
         lastRowsSig = ""
-        visited.add(PairList.key(pick.name))
+        visited[PairList.key(pick.name)] = now(); pairStartedAt = now()
         val node = nodes.first { it.first.text == pick.item.text && it.first.top == pick.item.top }
         target = pick.name; targetPayout = pick.payout
         targetRect = Rect(pick.item.left, pick.item.top, pick.item.right, pick.item.bottom); tapRetried = false
@@ -296,16 +309,20 @@ class PairScanner(private val svc: ScreenWatcherService) {
         step(::waitChart, 900)
     }
 
+    /**
+     * Every pair at the payout or more was checked in the last round time: back to the top of the list
+     * and look again after [Prefs.scanEverySec] (payouts change all the time; a pair is due again 5 min after its check).
+     */
     private fun newRound(rows: List<PairList.Row>) {
-        if (foundInRound == 0) {
-            finish(L.t("ما في أزواج نسبتها ${prefs().scanMinPayout}% أو أكثر", "No pairs at ${prefs().scanMinPayout}% or more"), false); return
-        }
-        note("round $round done, checked $checked")
-        round++; visited.clear(); scrolls = 0; foundInRound = 0; lastRowsSig = ""
-        status(L.t("لفة جديدة ($round)…", "New round ($round)…"))
-        backRows = rows; backLeft = 25; lastRowsSig = ""
+        note("all due pairs checked ($checked so far, round $round)")
+        if (foundInRound > 0) round++
+        scrolls = 0; foundInRound = 0; lastRowsSig = ""
+        val p = prefs()
+        status(L.t("فحصت كل الأزواج ${p.scanMinPayout}% وأكتر. برجع بعد ${p.scanEverySec} ثانية…", "Checked every pair at ${p.scanMinPayout}%+. Again in ${p.scanEverySec} s…"))
+        backRows = rows; backLeft = 25; lastRowsSig = ""; backThen = p.scanEverySec * 1000L
         step(::scrollBack, 300)
     }
+    private var backThen = 600L
 
     private var backRows: List<PairList.Row> = emptyList()
     private var backLeft = 0
@@ -316,7 +333,8 @@ class PairScanner(private val svc: ScreenWatcherService) {
         val sig = rows.joinToString(",") { it.name }
         if (rows.size < 2 || backLeft <= 0 || sig == lastRowsSig || !scrollList(rows, forward = false)) {
             lastRowsSig = ""
-            step(if (rows.size < 2) ::openList else ::pickFromList, 600); return
+            val wait = backThen; backThen = 600L
+            step(if (rows.size < 2) ::openList else ::pickFromList, wait); return
         }
         lastRowsSig = sig; backLeft--
         step(::scrollBack, 600)
@@ -396,13 +414,22 @@ class PairScanner(private val svc: ScreenWatcherService) {
                 "اندفاع $dir على $target ($targetPayout%). جرّب صفقة 5 أو 10 ثواني $side.",
                 "$dir burst on $target ($targetPayout%). Try a 5 or 10 second $side.",
             )
-            Notifier.show(svc, L.t("لقيت شارت نظيف", "Clean chart found"), text)
-            prefs().scanLastFound = "${System.currentTimeMillis()}|$target|${if (v.up) "UP" else "DOWN"}|${v.score}"
+            val p = prefs()
+            val nowMs = System.currentTimeMillis()
+            p.scanLastFound = "$nowMs|$target|${if (v.up) "UP" else "DOWN"}|${v.score}"
+            // Full record for the Signals page: time|pair|payout|UP/DOWN|candles in a row|rule|account|score|round|checked
+            val rule = if (p.scanSimple) "simple" else "advanced"
+            p.addSignal(listOf(nowMs, target.replace('|', ' '), targetPayout, if (v.up) "UP" else "DOWN", v.streak, rule, p.currentAccount, v.score, round, checked).joinToString("|"))
+            val open = android.content.Intent(svc, com.tradeguard.app.MainActivity::class.java)
+                .putExtra("open", "signals").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            Notifier.show(svc, L.t("لقيت 3 جنود", "3 soldiers found"), text, open)
             finish(text, true)
             return
         }
-        status(L.t("$target: ما في اندفاع نظيف، الزوج الجاي…", "$target: no clean burst, next pair…"))
-        step(::openList, 400)
+        status(L.t("$target: ما في 3 جنود، الزوج الجاي…", "$target: no 3 soldiers, next pair…"))
+        // One pair every scanEverySec seconds (counted from when this pair was picked).
+        val wait = maxOf(400L, prefs().scanEverySec * 1000L - (now() - pairStartedAt))
+        step(::openList, wait)
     }
 
     // ---------------- Safe actions ----------------

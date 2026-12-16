@@ -938,8 +938,7 @@ class ScreenWatcherService : AccessibilityService() {
     }
 
     fun overlayScanFound(text: String) {
-        overlay.showScan(text, found = true) { overlay.hideScan() }
-        handler.postDelayed({ if (!scanner.active) overlay.hideScan() }, 15_000L)
+        overlay.showScan(text, found = true) { overlay.hideScan() }   // stays until OK (so it can be screenshotted)
     }
 
     /** Root of the app window under our glass: never our own overlay windows. */

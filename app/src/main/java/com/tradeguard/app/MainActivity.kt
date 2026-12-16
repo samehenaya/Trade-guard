@@ -47,12 +47,13 @@ import java.util.Locale
  */
 class MainActivity : Activity() {
 
-    private enum class Screen(private val ar: String, private val en: String, val icon: Int) {
+    private enum class Screen(private val ar: String, private val en: String, val icon: Int, val tab: Boolean = true) {
         HOME("الرئيسية", "Home", R.drawable.ic_home),
         TRADES("الصفقات", "Trades", R.drawable.ic_list),
         STATS("الإحصائيات", "Statistics", R.drawable.ic_stats),
         SETTINGS("الضبط", "Setup", R.drawable.ic_tune),
-        MENU("القائمة", "Menu", R.drawable.ic_settings);   // opens the menu sheet (language, theme, update...)
+        MENU("القائمة", "Menu", R.drawable.ic_settings),   // opens the menu sheet (language, theme, update...)
+        SIGNALS("التوصيات", "Signals", R.drawable.ic_list, tab = false);   // from the Home scan card / a scanner notification   // opens the menu sheet (language, theme, update...)
         val title get() = L.t(ar, en)
     }
 
@@ -182,6 +183,7 @@ class MainActivity : Activity() {
         trades = TradesScreen(c, prefs.account)
         pages[Screen.TRADES] = page().apply { addView(trades.view) }
         pages[Screen.SETTINGS] = settingsPage()
+        pages[Screen.SIGNALS] = signalsPage()
         for (p in pages.values) pageHolder.addView(p, FrameLayout.LayoutParams(-1, -2))
 
         setContentView(root)
@@ -195,7 +197,7 @@ class MainActivity : Activity() {
             accentStrip.animate().scaleX(1f).setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
             slideIn = 0
         }
-        show(reopen?.let { n -> Screen.values().firstOrNull { it.name == n } } ?: Screen.HOME)
+        show(reopen?.let { n -> Screen.values().firstOrNull { it.name == n } } ?: if (intent?.getStringExtra("open") == "signals") Screen.SIGNALS else Screen.HOME)
         reopen = null
     }
 
@@ -328,6 +330,7 @@ class MainActivity : Activity() {
         minimumHeight = dp(c, Tokens.BOTTOMNAV_H)
         gravity = Gravity.CENTER_VERTICAL
         for (s in Screen.values()) {
+            if (!s.tab) continue
             val t = Ui.text(c, s.title, Ui.T.NAV, Ui.MUTED, weight = 500).apply {
                 gravity = Gravity.CENTER
                 compoundDrawablePadding = dp(c, Tokens.SPACE_1)
@@ -648,6 +651,8 @@ class MainActivity : Activity() {
         card.addView(scanFoundLine)
         scanButton = Ui.action(c, L.t("ابدأ البحث", "Start scan"), Ui.PRIMARY) { toggleScan() }
         card.addView(scanButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_3) })
+        card.addView(Ui.outline(c, L.t("التوصيات", "Signals")) { show(Screen.SIGNALS) }.startIcon(R.drawable.ic_list, Ui.TEXT, Tokens.ICON_SM),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
         return card
     }
 
@@ -682,6 +687,52 @@ class MainActivity : Activity() {
             L.t("آخر شارت نظيف: ${f[1]} $dir، الساعة $t", "Last clean chart: ${f[1]} $dir at $t")
         } else ""
         scanFoundLine.visibility = if (scanFoundLine.text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    // ================= Signals page =================
+    private lateinit var signalsList: LinearLayout
+
+    private fun signalsPage(): LinearLayout {
+        val c = this
+        val col = page()
+        val head = Ui.card(c)
+        head.addView(Ui.text(c, L.t("التوصيات", "Signals"), Ui.T.TITLE_SM, bold = true).startIcon(R.drawable.ic_list, Ui.MUTED, Tokens.ICON_MD))
+        head.addView(Ui.para(c, L.t("كل مرة البحث بيلاقي 3 جنود، بتنحفظ هون: الوقت والزوج والنسبة والاتجاه.", "Every time the scan finds 3 soldiers it is saved here: time, pair, payout and direction.")).apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) })
+        col.addView(head)
+        signalsList = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(signalsList)
+        return col
+    }
+
+    private fun refreshSignals() {
+        val c = this
+        val lines = prefs.scanSignals.lines().filter { it.isNotBlank() }
+        if (signalsList.tag == prefs.scanSignals) return
+        signalsList.tag = prefs.scanSignals
+        signalsList.removeAllViews()
+        if (lines.isEmpty()) {
+            signalsList.addView(Ui.card(c).apply { addView(Ui.para(c, L.t("لسا ما في توصيات.", "No signals yet."))) }); return
+        }
+        val df = java.text.SimpleDateFormat("d/M", Locale.US)
+        for (ln in lines.take(100)) {
+            val f = ln.split('|')
+            if (f.size < 7) continue
+            val t = f[0].toLongOrNull() ?: continue
+            val up = f[3] == "UP"
+            val col = if (up) Ui.GREEN else Ui.RED
+            val card = Ui.card(c)
+            val top = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            top.addView(Ui.text(c, f[1], Ui.T.TITLE_SM, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            top.addView(Ui.text(c, if (up) L.t("صاعد · شراء", "UP · Buy") else L.t("هابط · بيع", "DOWN · Sell"), Ui.T.BODY, col, weight = 600))
+            card.addView(top)
+            val acc = if (f[6] == Prefs.DEMO) L.t("ديمو", "Demo") else L.t("حقيقي", "Live")
+            val rule = if (f[5] == "simple") L.t("3 جنود", "3 soldiers") else L.t("متقدم", "advanced")
+            card.addView(Ui.text(c, L.t(
+                "الساعة ${L.clock(t)}، ${df.format(java.util.Date(t))}\nنسبة الدفع ${f[2]}%، ${f[4]} شمعات دقيقة ورا بعض\nالصفقة المقترحة 5 أو 10 ثواني\nالحساب $acc، القاعدة $rule",
+                "${L.clock(t)}, ${df.format(java.util.Date(t))}\nPayout ${f[2]}%, ${f[4]} one-minute candles in a row\nSuggested trade 5 or 10 seconds\nAccount $acc, rule $rule",
+            ), Ui.T.BODY_SM, Ui.MUTED).apply { setPadding(0, dp(c, Tokens.SPACE_2), 0, 0) })
+            signalsList.addView(card)
+        }
     }
 
     /** Setup card: every scanner number, editable. */
@@ -722,6 +773,10 @@ class MainActivity : Activity() {
 
     private fun scanSettingsTail(card: LinearLayout): LinearLayout {
         val c = this
+        card.addView(label(L.t("زوج جديد كل كم ثانية", "A new pair every (seconds)")))
+        card.addView(numberStepper(prefs.scanEverySec.toDouble(), 5.0, 5.0) { prefs.scanEverySec = it.toInt() })
+        card.addView(label(L.t("ما يرجع يفحص نفس الزوج قبل (دقيقة)", "Same pair again only after (minutes)")))
+        card.addView(numberStepper(prefs.scanRoundMin.toDouble(), 1.0, 1.0) { prefs.scanRoundMin = it.toInt() })
         card.addView(label(L.t("انتظار على كل زوج (ثانية)", "Wait on each pair (seconds)")))
         card.addView(numberStepper(prefs.scanSettleSec.toDouble(), 1.0, 1.0) { prefs.scanSettleSec = it.toInt() })
         card.addView(label(L.t("أطول مدة للبحث (دقيقة)", "Longest scan (minutes)")))
@@ -1093,6 +1148,7 @@ class MainActivity : Activity() {
             Screen.TRADES -> trades.refresh()
             Screen.SETTINGS -> refreshSettings(on)
             Screen.MENU -> Unit
+            Screen.SIGNALS -> refreshSignals()
         }
     }
 
@@ -1100,6 +1156,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getStringExtra("open") == "signals") { show(Screen.SIGNALS); return }
         if (intent.action != Updater.ACTION_INSTALL_RESULT) return
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
