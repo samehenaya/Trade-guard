@@ -7,14 +7,26 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import javax.imageio.ImageIO
+import java.util.zip.GZIPInputStream
 
 class ScanLogicTest {
 
     private fun chart(name: String): Pair<List<CandleReader.Candle>, Int> {
-        val img = ImageIO.read(javaClass.getResourceAsStream("/charts/$name"))
-        val w = img.width; val h = img.height
-        val px = img.getRGB(0, 0, w, h, null, 0, w)
+        // Gzipped binary PPM (P6): no image library needed in the Android unit-test classpath.
+        val bytes = GZIPInputStream(javaClass.getResourceAsStream("/charts/$name.ppm.gz")!!).readBytes()
+        var pos = 0
+        fun token(): String {
+            while (bytes[pos].toInt().toChar().isWhitespace()) pos++
+            val st = pos
+            while (!bytes[pos].toInt().toChar().isWhitespace()) pos++
+            return String(bytes, st, pos - st)
+        }
+        check(token() == "P6")
+        val w = token().toInt(); val h = token().toInt(); token(); pos++
+        val px = IntArray(w * h) { i ->
+            val o = pos + i * 3
+            (0xFF shl 24) or ((bytes[o].toInt() and 0xFF) shl 16) or ((bytes[o + 1].toInt() and 0xFF) shl 8) or (bytes[o + 2].toInt() and 0xFF)
+        }
         val region = CandleReader.Region(0, 0, (w * 0.86).toInt(), h)
         return CandleReader.read(px, w, region) to region.height
     }
@@ -28,7 +40,7 @@ class ScanLogicTest {
     }
 
     @Test fun oneMinuteBurstFromSamehIsFound() {
-        val (c, h) = chart("m1_burst_up.jpg")
+        val (c, h) = chart("m1_burst_up")
         assertTrue("candles ${c.size}", c.size in 35..60)
         val r = BurstRule.judge(c, h, BurstRule.Settings())
         assertTrue(r.why, r.ok)
@@ -36,7 +48,7 @@ class ScanLogicTest {
     }
 
     @Test fun smallFiveSecondCandlesAreNotABurst() {
-        val (c, h) = chart("s5_small.jpg")
+        val (c, h) = chart("s5_small")
         assertTrue("candles ${c.size}", c.size > 30)
         assertFalse(BurstRule.judge(c, h, BurstRule.Settings()).ok)
     }
