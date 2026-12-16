@@ -177,6 +177,7 @@ class ScreenWatcherService : AccessibilityService() {
     override fun onDestroy() {
         if (instance === this) instance = null
         scanner.stop("")
+        indicators.stop("")
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(pollRunnable)
         handler.removeCallbacks(hourRunnable)
@@ -935,6 +936,21 @@ class ScreenWatcherService : AccessibilityService() {
     fun overlayScan(text: String?) {
         if (text == null) { overlay.hideScan(); return }
         overlay.showScan(text, found = false) { scanner.stop(L.t("وقّفت البحث", "You stopped the scan")) }
+    }
+
+    /** Bottom bar with a Stop button for any guard task (indicator setup). null = hide. */
+    fun overlayTask(text: String?, onStop: () -> Unit) {
+        if (text == null) { overlay.hideScan(); return }
+        overlay.showScan(text, found = false) { onStop() }
+    }
+
+    val indicators: IndicatorSetup by lazy { IndicatorSetup(this) }
+
+    /** Buy/Sell are on screen right now (not hidden under a Quotex page like the pair or indicator list). */
+    fun buySellVisibleNow(): Boolean {
+        val n = readNodes() ?: return false
+        val vis = n.filter { it.second.isVisibleToUser }.map { it.first }
+        return TradeScreen.findButtons(vis, resources.displayMetrics.heightPixels, TradeScreen.words(Prefs(this).buttonWords)) != null
     }
 
     fun overlayScanFound(text: String) {

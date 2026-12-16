@@ -373,6 +373,13 @@ class Prefs(context: Context, private val ledger: String? = null) {
     /** Signals found by the scanner, newest first: time|pair|payout|UP/DOWN|in a row|rule|account|score|round|checked. */
     var scanSignals: String get() = sp.getString("scan_signals", "") ?: ""; set(v) = sp.edit().putString("scan_signals", v).apply()
     fun addSignal(line: String) { scanSignals = (listOf(line) + scanSignals.lines().filter { it.isNotBlank() }).take(300).joinToString("\n") }
+    /** "Set burst indicators": one indicator per line, "Name: Label=Value, Label=Value" (scan/IndicatorSpec). */
+    var indicatorSpec: String
+        get() = sp.getString("ind_spec", com.tradeguard.app.scan.IndicatorSpec.DEFAULT) ?: com.tradeguard.app.scan.IndicatorSpec.DEFAULT
+        set(v) = sp.edit().putString("ind_spec", v).apply()
+    /** Press "Delete all" in Quotex first, so the chart has only these indicators. */
+    var indicatorDeleteFirst: Boolean get() = sp.getBoolean("ind_delete_first", true); set(v) = sp.edit().putBoolean("ind_delete_first", v).apply()
+    var indicatorLog: String get() = sp.getString("ind_log", "") ?: ""; set(v) = sp.edit().putString("ind_log", v).apply()
     var scanSimple: Boolean get() = sp.getBoolean("scan_simple", true); set(v) = sp.edit().putBoolean("scan_simple", v).apply()
     var scanCandles: Int get() = int("scan_candles", 3); set(v) = setInt("scan_candles", v.coerceIn(2, 8))
     var scanBigFactor: Double get() = getDouble("scan_big_factor", 1.5); set(v) = putDouble("scan_big_factor", v.coerceIn(1.0, 6.0))

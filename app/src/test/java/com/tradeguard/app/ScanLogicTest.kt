@@ -84,6 +84,20 @@ class ScanLogicTest {
         assertTrue(BurstRule.judge(c, h, simple).ok)
     }
 
+    @Test fun indicatorSpec() {
+        val l = com.tradeguard.app.scan.IndicatorSpec.parse(com.tradeguard.app.scan.IndicatorSpec.DEFAULT)
+        assertEquals(listOf("Bollinger Bands", "Stochastic Oscillator", "RSI"), l.map { it.name })
+        assertEquals(3, com.tradeguard.app.scan.IndicatorSpec.labelMatches("Period", "Period"))
+        assertEquals(3, com.tradeguard.app.scan.IndicatorSpec.labelMatches("%K Period", "K period"))
+        assertEquals(2, com.tradeguard.app.scan.IndicatorSpec.labelMatches("Period K", "K period"))
+        assertEquals(0, com.tradeguard.app.scan.IndicatorSpec.labelMatches("Deviation", "Period"))
+        assertEquals(listOf("Period" to 20.0, "Deviation" to 2.0), l[0].params)
+        assertEquals(listOf("Period" to 7.0), l[2].params)
+        assertEquals(15, com.tradeguard.app.scan.IndicatorSpec.taps(5.0, 20.0, 1.0))
+        assertEquals(-10, com.tradeguard.app.scan.IndicatorSpec.taps(3.0, 2.0, 0.1))
+        assertEquals(listOf("Zig Zag"), com.tradeguard.app.scan.IndicatorSpec.parse("# note\n\nZig Zag").map { it.name })
+    }
+
     @Test fun pairListRows() {
         fun it(t: String, l: Int, top: Int) = PairList.Item(t, l, top, l + 300, top + 50)
         // Quotex "Select trade pair" list (his screenshot): change % on the name line, payouts below.

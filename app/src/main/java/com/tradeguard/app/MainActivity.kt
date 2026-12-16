@@ -651,6 +651,8 @@ class MainActivity : Activity() {
         card.addView(scanFoundLine)
         scanButton = Ui.action(c, L.t("ابدأ البحث", "Start scan"), Ui.PRIMARY) { toggleScan() }
         card.addView(scanButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_3) })
+        card.addView(Ui.outline(c, L.t("ضبط المؤشرات الاندفاعية", "Set burst indicators"), Ui.BLUE) { startIndicators() }.startIcon(R.drawable.ic_stats, Ui.TEXT, Tokens.ICON_SM),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
         card.addView(Ui.outline(c, L.t("التوصيات", "Signals")) { show(Screen.SIGNALS) }.startIcon(R.drawable.ic_list, Ui.TEXT, Tokens.ICON_SM),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
         return card
@@ -673,6 +675,23 @@ class MainActivity : Activity() {
         } else {
             try { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
             Toast.makeText(this, L.t("افتح كوتكس من أيقونته، والبحث بيبلّش لحاله", "Open Quotex from its icon, the scan starts by itself"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Puts the indicators from Setup on the Quotex chart (chart settings only). */
+    private fun startIndicators() {
+        val s = com.tradeguard.app.watcher.ScreenWatcherService.instance
+        if (s == null) { toast(L.t("شغّل مراقب الشاشة أول", "Turn on the screen watcher first")); openServiceSettings(); return }
+        if (s.indicators.active) { s.indicators.stop(L.t("وقّفت ضبط المؤشرات", "You stopped the indicator setup")); return }
+        s.indicators.start()
+        val pkg = prefs.lastQuotexPkg
+        if (pkg.isNotEmpty() && !com.tradeguard.app.watcher.ScreenWatcherService.isBrowser(pkg)) {
+            try { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } } catch (e: Exception) { }
+        } else if (pkg.startsWith("org.chromium.webapk")) {
+            try { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } } catch (e: Exception) { }
+        } else {
+            try { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+            Toast.makeText(this, L.t("افتح كوتكس من أيقونته، والضبط بيبلّش لحاله", "Open Quotex from its icon, the setup starts by itself"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -773,6 +792,7 @@ class MainActivity : Activity() {
 
     private fun scanSettingsTail(card: LinearLayout): LinearLayout {
         val c = this
+        fun hint(t: String) = Ui.label(c, t, Ui.TEXT3).apply { setPadding(0, dp(c, Tokens.SPACE_1), 0, 0) }
         card.addView(label(L.t("زوج جديد كل كم ثانية", "A new pair every (seconds)")))
         card.addView(numberStepper(prefs.scanEverySec.toDouble(), 5.0, 5.0) { prefs.scanEverySec = it.toInt() })
         card.addView(label(L.t("ما يرجع يفحص نفس الزوج قبل (دقيقة)", "Same pair again only after (minutes)")))
@@ -785,6 +805,20 @@ class MainActivity : Activity() {
         card.addView(Ui.segment(c, listOf(L.t("شغّال", "On"), L.t("مطفي", "Off")), if (prefs.scanSetTimeframe) 0 else 1) { i ->
             prefs.scanSetTimeframe = i == 0; reopen = screen.name; recreate()
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
+        card.addView(label(L.t("المؤشرات الاندفاعية (مؤشر بكل سطر، من فوق لتحت)", "Burst indicators (one per line, top to bottom)")))
+        val spec = field(prefs.indicatorSpec).apply { setSingleLine(false); minLines = 3; textSize = Ui.T.BODY_SM }
+        card.addView(spec)
+        card.addView(hint(L.t("الشكل: الاسم: الإعداد=الرقم. الاسم متل ما هو بقائمة كوتكس.", "Form: Name: Setting=Number, as named in Quotex's list.")))
+        card.addView(Ui.outline(c, L.t("حفظ المؤشرات", "Save indicators"), Ui.BLUE) {
+            prefs.indicatorSpec = spec.text.toString().trim().ifEmpty { com.tradeguard.app.scan.IndicatorSpec.DEFAULT }
+            toast(L.t("انحفظ", "Saved"))
+        })
+        card.addView(label(L.t("يمسح المؤشرات القديمة أول", "Delete old indicators first")))
+        card.addView(Ui.segment(c, listOf(L.t("نعم", "Yes"), L.t("لا", "No")), if (prefs.indicatorDeleteFirst) 0 else 1) { i ->
+            prefs.indicatorDeleteFirst = i == 0; reopen = screen.name; recreate()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(c, Tokens.SPACE_2) })
+        card.addView(label(L.t("آخر ضبط مؤشرات (للفحص):", "Last indicator setup (diagnostics):")))
+        card.addView(Ui.text(c, prefs.indicatorLog.lines().takeLast(15).joinToString("\n").ifEmpty { "-" }, Ui.T.MICRO, Ui.TEXT3))
         card.addView(label(L.t("آخر بحث (للفحص):", "Last scan (diagnostics):")))
         card.addView(Ui.text(c, prefs.scanLog.lines().takeLast(25).joinToString("\n").ifEmpty { "-" }, Ui.T.MICRO, Ui.TEXT3))
         return card
