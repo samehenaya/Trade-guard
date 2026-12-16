@@ -63,8 +63,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
         visited.clear(); checked = 0; round = 1; scrolls = 0; tfDone = !p.scanSetTimeframe; listFails = 0; foundInRound = 0
         log = StringBuilder()
         notFrontSince = 0L
-        status(L.t("بفتح كوتكس…", "Opening Quotex…"))
-        if (!svc.quotexFront()) svc.launchQuotex()
+        status(L.t("افتح كوتكس على صفحة التداول…", "Open Quotex on the trade page…"))
         waitSince = now()
         step(::waitQuotex, 600)
     }
@@ -120,7 +119,7 @@ class PairScanner(private val svc: ScreenWatcherService) {
 
     private fun waitQuotex() {
         if (svc.quotexFront()) { step(if (tfDone) ::openList else ::setTimeframe, 800); return }
-        if (now() - waitSince > 15_000L) {
+        if (now() - waitSince > 90_000L) {
             finish(L.t("افتح كوتكس على صفحة التداول وجرّب مرة تانية", "Open Quotex on the trade page and try again"), false); return
         }
         step(::waitQuotex, 500)

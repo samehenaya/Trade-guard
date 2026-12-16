@@ -656,11 +656,19 @@ class MainActivity : Activity() {
         if (s == null) { toast(L.t("شغّل مراقب الشاشة أول", "Turn on the screen watcher first")); openServiceSettings(); return }
         if (s.scanner.active) { s.scanner.stop(L.t("وقّفت البحث", "You stopped the scan")); refresh(); return }
         if (Build.VERSION.SDK_INT < 30) { toast(L.t("البحث بدو أندرويد 11 أو أحدث", "Scanning needs Android 11 or newer")); return }
-        // Open Quotex from here (the app is in front, so Android allows it), then the guard takes over.
+        // Quotex installed from Chrome ("Add to home screen") lives inside Chrome's package: opening that
+        // package opens Chrome, not Quotex. So then: go to the home screen and he taps the Quotex icon;
+        // the guard waits for the trade page. A real Quotex app / WebAPK is opened directly.
         val pkg = prefs.lastQuotexPkg
-        if (pkg.isEmpty()) { toast(L.t("افتح كوتكس مرة وحدة أول، ليعرف الحارس وين هو", "Open Quotex once first, so the guard knows where it is")); return }
-        try { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } } catch (e: Exception) { }
         s.scanner.start()
+        if (pkg.isNotEmpty() && !com.tradeguard.app.watcher.ScreenWatcherService.isBrowser(pkg)) {
+            try { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } } catch (e: Exception) { }
+        } else if (pkg.isNotEmpty() && pkg.startsWith("org.chromium.webapk")) {
+            try { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } } catch (e: Exception) { }
+        } else {
+            try { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+            Toast.makeText(this, L.t("افتح كوتكس من أيقونته، والبحث بيبلّش لحاله", "Open Quotex from its icon, the scan starts by itself"), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun refreshScan() {

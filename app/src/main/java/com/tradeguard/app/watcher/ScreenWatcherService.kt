@@ -859,6 +859,7 @@ class ScreenWatcherService : AccessibilityService() {
     fun launchQuotex(): Boolean {
         val pkg = Prefs(this).lastQuotexPkg.ifEmpty { quotexPkg ?: "" }
         if (pkg.isEmpty()) return false
+        if (pkg in BROWSERS) return false   // Quotex from "Add to home screen": opening Chrome is not Quotex
         return try {
             val i = packageManager.getLaunchIntentForPackage(pkg) ?: return false
             i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
